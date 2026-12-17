@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Galaxy Bingo – Blackout</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;--ink:#f3e8ff;--soft:#b9a7e6;--line:#7c3aed;--cy:#38bdf8;--mk:#22d3ee;--mk2:#c026d3;--win:#22c55e}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-height:100vh;display:flex;justify-content:center;background:radial-gradient(ellipse at 15% 5%,#3b2166 0,transparent 45%),radial-gradient(ellipse at 90% 15%,#0f3b57 0,transparent 40%),#0a0e24}
+.card{width:100%;max-width:460px;align-self:flex-start}
+.top{text-align:center;padding:6px 4px 10px;border-bottom:1px solid #3d3470;margin-bottom:12px}
+.top .ed{font-size:12px;letter-spacing:4px;color:var(--cy)}
+.top h1{margin:2px 0 0;font-size:40px;letter-spacing:12px;color:#f0d4ff;padding-left:12px}
+.top .rule{margin-top:6px;font-size:12px;font-weight:700;letter-spacing:2px;color:#e879f9}
+.row{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);margin-top:6px}
+.row b{color:#fff;letter-spacing:1px}
+.pick{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.pk{aspect-ratio:1;border-radius:12px;border:2px solid #5b3fa8;background:#141838;color:#fff;font:700 clamp(18px,6vw,26px) Arial,Helvetica,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent;position:relative;padding:0}
+.pk:nth-child(even){border-color:#1d6f9a;background:#11213f}
+.pk:active{transform:scale(.94)}
+.pk.has::after{content:"";position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;background:var(--mk)}
+.pk.done{border-color:var(--win);box-shadow:0 0 0 2px var(--win)}
+.hint{text-align:center;color:var(--ink);font-weight:700;font-size:14px;margin:0 0 12px}
+.legend{margin-top:14px;text-align:center;font-size:12px;color:var(--soft)}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.h{height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;border:2px solid;color:#fff}
+.cell{position:relative;aspect-ratio:1/1.05;border-radius:12px;border:2px solid;font:700 clamp(22px,7.5vw,34px) Arial,Helvetica,sans-serif;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .1s;padding:0}
+.cell.a{background:#0f1830;border-color:#5b3fa8}
+.cell.b{background:#1b1946;border-color:#1d6f9a}
+.cell:active{transform:scale(.94)}
+.cell.on{background:linear-gradient(135deg,#0e7490,#a21caf);border-color:var(--mk);box-shadow:0 0 12px rgba(34,211,238,.55)}
+.cell.on::after{content:"★";position:absolute;top:3px;right:6px;font-size:13px;color:#fff;opacity:.9}
+.cell.full{border-color:var(--win);box-shadow:0 0 14px rgba(34,197,94,.7)}
+.foot{margin-top:14px;text-align:center;font-size:12px;color:var(--soft);letter-spacing:6px}
+.fl{display:flex;justify-content:space-between;border-top:1px solid #3d3470;margin-top:8px;padding-top:8px;font-size:12px;color:var(--soft);letter-spacing:0}
+.bar{display:flex;align-items:center;justify-content:space-between;margin-top:14px;gap:10px}
+#msg{font-weight:700;color:var(--ink);font-size:15px}
+.btn{border:0;border-radius:12px;padding:12px 18px;font:700 15px Arial,Helvetica,sans-serif;cursor:pointer;color:#fff}
+.btn:active{transform:scale(.96)}
+.red{background:#be185d}.blue{background:#4f46e5}
+.nav{display:flex;gap:8px;margin-bottom:12px}
+.nav .btn{flex:1;padding:10px 6px;font-size:14px}
+.ball{width:128px;height:128px;border-radius:50%;margin:6px auto;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 30% 30%,#e9d5ff,#a855f7 55%,#4c1d95);border:4px solid #c084fc;color:#fff;font-weight:700;box-shadow:0 0 24px rgba(168,85,247,.6)}
+.ball .l{font-size:22px;line-height:1}.ball .n{font-size:52px;line-height:1}
+.cnt{text-align:center;font-weight:700;color:var(--ink);font-size:14px;margin-bottom:10px}
+.hrow{display:flex;gap:8px;margin:10px 0}
+.hrow .btn{flex:1;padding:12px 6px}
+.man{display:flex;gap:8px;margin-bottom:12px}
+.man input{flex:1;min-width:0;border:2px solid #5b3fa8;border-radius:12px;padding:10px;font:700 16px Arial,Helvetica,sans-serif;background:#141838;color:#fff}
+.board{display:grid;grid-template-columns:20px repeat(15,1fr);gap:2px;margin-bottom:12px}
+.bc{font-size:11px;text-align:center;padding:4px 0;border-radius:4px;background:#141838;color:var(--soft);font-weight:700}
+.bc.l{background:transparent;color:#e879f9;font-size:13px}
+.bc.c{background:linear-gradient(135deg,#0e7490,#a21caf);color:#fff}
+.banner{border-radius:12px;padding:10px;text-align:center;font-weight:700;margin-bottom:12px}
+.banner.win{background:var(--win);color:#04200d}
+.banner.near{background:#2a2160;color:#e9d5ff}
+.recent{text-align:center;color:var(--soft);font-size:13px;margin-bottom:10px;word-spacing:6px}
+.minis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mini{border:2px solid #3d3470;border-radius:10px;padding:6px;background:#10142e}
+.mini.win{border-color:var(--win);box-shadow:0 0 0 2px var(--win)}
+.mini h4{margin:0 0 4px;font-size:12px;color:var(--ink);display:flex;justify-content:space-between}
+.mg{display:grid;grid-template-columns:repeat(5,1fr);gap:2px}
+.mg i{font-style:normal;font-size:12px;text-align:center;padding:4px 0;border-radius:4px;background:#1b1946;color:var(--soft);font-weight:700}
+.mg i.m{background:linear-gradient(135deg,#0e7490,#a21caf);color:#fff}
+.mg i.w{background:var(--win);color:#04200d}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="card">
+  <div id="home">
+    <div class="top"><div class="ed">✦ COSMIC EDITION ✦</div><h1>BINGO</h1><div class="rule">BLACKOUT • MARK ALL 25 NUMBERS TO WIN</div></div>
+    <p class="hint">Tap your card number</p>
+    <div class="pick" id="pick"></div>
+    <div class="legend">Cyan dot = card has marks • Green outline = BLACKOUT</div>
+    <button class="btn blue" id="hostBtn" type="button" style="width:100%;margin-top:14px">🎤 Host mode</button>
+  </div>
+  <div id="play" class="hidden">
+    <div class="nav">
+      <button class="btn blue" id="back" type="button">☰ All cards</button>
+      <button class="btn blue" id="prev" type="button">◀</button>
+      <button class="btn blue" id="next" type="button">▶</button>
+    </div>
+    <div class="top"><div class="ed">✦ COSMIC EDITION ✦</div><h1>BINGO</h1><div class="rule">BLACKOUT • MARK ALL 25 NUMBERS TO WIN</div>
+      <div class="row"><span>Full 25-Number Grid</span><b id="cn"></b></div></div>
+    <div class="grid" id="grid"></div>
+    <div class="bar"><div id="msg"></div><button class="btn red" id="reset" type="button" style="font-size:16px;padding:12px 22px">Reset</button></div>
+    <div class="foot">✧ ✦ ★ ✦ ✧</div>
+    <div class="fl"><span>Galaxy Theme Bingo</span><span id="ct"></span></div>
+  </div>
+  <div id="host" class="hidden">
+    <div class="nav"><button class="btn blue" id="hback" type="button">☰ All cards</button></div>
+    <div class="top"><div class="ed">✦ COSMIC EDITION ✦</div><h1 style="font-size:30px;letter-spacing:6px">HOST</h1><div class="rule">BLACKOUT • FIRST CARD WITH ALL 25 NUMBERS WINS</div></div>
+    <div class="ball"><span class="l" id="bl"></span><span class="n" id="bn">—</span></div>
+    <div class="cnt" id="hc"></div>
+    <div class="recent" id="rc"></div>
+    <div class="hrow">
+      <button class="btn blue" id="draw" type="button">🎱 Draw</button>
+      <button class="btn blue" id="undo" type="button">↩ Undo</button>
+      <button class="btn red" id="hreset" type="button">Reset</button>
+    </div>
+    <div class="man"><input id="mi" type="number" inputmode="numeric" min="1" max="75" placeholder="Type a number 1-75"><button class="btn blue" id="mcall" type="button">Call</button></div>
+    <div class="board" id="board"></div>
+    <div id="wins"></div>
+    <div class="hrow"><button class="btn blue" id="sort" type="button">Sort: card number</button></div>
+    <div class="minis" id="minis"></div>
+  </div>
+</div>
+<script>
+var CARDS=[[[3,18,31,49,63],[7,21,36,52,66],[11,24,39,55,69],[13,27,42,58,72],[15,30,45,60,75]],[[1,16,33,46,61],[5,20,37,51,65],[9,23,40,54,68],[12,26,43,57,71],[14,29,44,59,74]],[[2,17,32,47,62],[4,19,35,50,64],[8,22,38,53,67],[10,25,41,56,70],[15,28,45,60,73]],[[6,16,34,48,63],[9,21,37,52,67],[11,25,39,55,70],[13,28,43,57,72],[14,30,44,59,75]],[[1,18,31,46,61],[5,22,36,49,65],[7,24,40,53,69],[10,27,42,56,71],[12,29,45,58,74]],[[2,19,33,47,62],[6,23,35,51,66],[8,26,38,54,68],[11,28,41,57,73],[15,30,44,60,75]],[[3,17,32,48,61],[4,20,34,50,64],[9,24,39,52,67],[13,27,43,56,70],[14,29,45,59,74]],[[1,16,31,46,63],[7,21,37,49,65],[10,25,41,55,69],[12,26,42,58,72],[15,30,44,60,75]],[[4,18,33,47,62],[6,22,36,51,66],[8,23,38,53,68],[11,28,40,57,71],[13,29,45,59,73]],[[2,19,32,48,61],[5,20,35,50,64],[9,25,41,54,67],[12,27,43,56,70],[14,30,44,60,74]],[[3,16,34,46,63],[7,21,37,52,65],[10,24,39,55,69],[13,26,42,58,72],[15,29,45,59,75]],[[1,17,31,47,62],[6,22,36,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]],[[4,18,33,48,61],[5,20,35,51,64],[9,25,38,54,67],[12,27,41,56,70],[15,29,45,59,74]],[[2,16,32,46,63],[7,19,34,50,65],[10,24,39,52,69],[13,26,42,55,72],[14,30,44,58,75]],[[3,17,31,47,62],[6,21,37,49,66],[8,23,40,53,68],[11,28,43,57,71],[15,29,45,60,73]],[[1,18,33,48,61],[5,22,36,51,64],[9,25,38,54,67],[12,27,41,56,70],[14,30,44,59,74]],[[4,16,32,46,63],[7,20,35,50,65],[10,24,39,52,69],[13,26,42,55,72],[15,29,45,58,75]],[[2,17,31,47,62],[6,19,34,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]],[[3,18,33,48,61],[5,21,37,51,64],[9,25,38,54,67],[12,27,41,56,70],[15,29,45,59,74]],[[1,16,32,46,63],[7,20,36,50,65],[10,24,39,52,69],[13,26,42,55,72],[14,30,44,58,75]],[[4,17,31,47,62],[6,22,35,49,66],[8,23,40,53,68],[11,28,43,57,71],[15,29,45,60,73]],[[2,18,33,48,61],[5,21,34,51,64],[9,25,38,54,67],[12,27,41,56,70],[14,30,44,59,74]],[[3,16,32,46,63],[7,19,37,50,65],[10,24,39,52,69],[13,26,42,55,72],[15,29,45,58,75]],[[1,17,31,47,62],[6,20,36,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]],[[4,18,33,48,61],[5,22,35,51,64],[9,25,38,54,67],[12,27,41,56,70],[15,29,45,59,74]],[[2,16,32,46,63],[7,21,34,50,65],[10,24,39,52,69],[13,26,42,55,72],[14,30,44,58,75]],[[3,17,31,47,62],[6,19,37,49,66],[8,23,40,53,68],[11,28,43,57,71],[15,29,45,60,73]],[[1,18,33,48,61],[5,20,36,51,64],[9,25,38,54,67],[12,27,41,56,70],[14,30,44,59,74]],[[4,16,32,46,63],[7,22,35,50,65],[10,24,39,52,69],[13,26,42,55,72],[15,29,45,58,75]],[[2,17,31,47,62],[6,21,34,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]],[[3,18,33,48,61],[5,19,37,51,64],[9,25,38,54,67],[12,27,41,56,70],[15,29,45,59,74]],[[1,16,32,46,63],[7,20,36,50,65],[10,24,39,52,69],[13,26,42,55,72],[14,30,44,58,75]],[[4,17,31,47,62],[6,22,35,49,66],[8,23,40,53,68],[11,28,43,57,71],[15,29,45,60,73]],[[2,18,33,48,61],[5,21,34,51,64],[9,25,38,54,67],[12,27,41,56,70],[14,30,44,59,74]],[[3,16,32,46,63],[7,19,37,50,65],[10,24,39,52,69],[13,26,42,55,72],[15,29,45,58,75]],[[1,17,31,47,62],[6,20,36,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]],[[4,18,33,48,61],[5,22,35,51,64],[9,25,38,54,67],[12,27,41,56,70],[15,29,45,59,74]],[[2,16,32,46,63],[7,21,34,50,65],[10,24,39,52,69],[13,26,42,55,72],[14,30,44,58,75]],[[3,17,31,47,62],[6,19,37,49,66],[8,23,40,53,68],[11,28,43,57,71],[15,29,45,60,73]],[[1,18,33,48,61],[5,20,36,51,64],[9,25,38,54,67],[12,27,41,56,70],[14,30,44,59,74]],[[4,16,32,46,63],[7,22,35,50,65],[10,24,39,52,69],[13,26,42,55,72],[15,29,45,58,75]],[[2,17,31,47,62],[6,21,34,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]],[[3,18,33,48,61],[5,19,37,51,64],[9,25,38,54,67],[12,27,41,56,70],[15,29,45,59,74]],[[1,16,32,46,63],[7,20,36,50,65],[10,24,39,52,69],[13,26,42,55,72],[14,30,44,58,75]],[[4,17,31,47,62],[6,22,35,49,66],[8,23,40,53,68],[11,28,43,57,71],[15,29,45,60,73]],[[2,18,33,48,61],[5,21,34,51,64],[9,25,38,54,67],[12,27,41,56,70],[14,30,44,59,74]],[[3,16,32,46,63],[7,19,37,50,65],[10,24,39,52,69],[13,26,42,55,72],[15,29,45,58,75]],[[1,17,31,47,62],[6,20,36,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]],[[4,18,33,48,61],[5,22,35,51,64],[9,25,38,54,67],[12,27,41,56,70],[15,29,45,59,74]],[[2,16,32,46,63],[7,21,34,50,65],[10,24,39,52,69],[13,26,42,55,72],[14,30,44,58,75]],[[3,17,31,47,62],[6,19,37,49,66],[8,23,40,53,68],[11,28,43,57,71],[15,29,45,60,73]],[[1,18,33,48,61],[5,20,36,51,64],[9,25,38,54,67],[12,27,41,56,70],[14,30,44,59,74]],[[4,16,32,46,63],[7,22,35,50,65],[10,24,39,52,69],[13,26,42,55,72],[15,29,45,58,75]],[[2,17,31,47,62],[6,21,34,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]],[[3,18,33,48,61],[5,19,37,51,64],[9,25,38,54,67],[12,27,41,56,70],[15,29,45,59,74]],[[1,16,32,46,63],[7,20,36,50,65],[10,24,39,52,69],[13,26,42,55,72],[14,30,44,58,75]],[[4,17,31,47,62],[6,22,35,49,66],[8,23,40,53,68],[11,28,43,57,71],[15,29,45,60,73]],[[2,18,33,48,61],[5,21,34,51,64],[9,25,38,54,67],[12,27,41,56,70],[14,30,44,59,74]],[[3,16,32,46,63],[7,19,37,50,65],[10,24,39,52,69],[13,26,42,55,72],[15,29,45,58,75]],[[1,17,31,47,62],[6,20,36,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]]],TOTAL=CARDS.length;
+var heads=[["B","#3b0764","#c084fc"],["I","#1e1b4b","#818cf8"],["N","#0c4a6e","#38bdf8"],["G","#4a044e","#e879f9"],["O","#172554","#60a5fa"]];
+function pad(n){return n<10?"0"+n:""+n}
+function load(n){try{var s=JSON.parse(localStorage.getItem("galaxy"+n));if(Array.isArray(s)&&s.length===25)return s}catch(e){}return new Array(25).fill(false)}
+function save(n,m){try{localStorage.setItem("galaxy"+n,JSON.stringify(m))}catch(e){}}
+function full(m){return m.every(Boolean)}
+var home=document.getElementById("home"),play=document.getElementById("play"),hostEl=document.getElementById("host");
+var pick=document.getElementById("pick"),grid=document.getElementById("grid"),msg=document.getElementById("msg");
+var cur=0,marked=[],cells=[];
+function buildHome(){
+  pick.innerHTML="";
+  for(var n=1;n<=TOTAL;n++){
+    (function(n){
+      var m=load(n),b=document.createElement("button");
+      b.type="button";b.className="pk"+(m.some(Boolean)?" has":"")+(full(m)?" done":"");
+      b.textContent=n;
+      b.addEventListener("click",function(){location.hash="card-"+n});
+      pick.appendChild(b);
+    })(n);
+  }
+}
+function buildCard(n){
+  cur=n;marked=load(n);cells=[];grid.innerHTML="";
+  document.getElementById("cn").textContent="CARD #"+pad(n);
+  document.getElementById("ct").textContent="Card "+pad(n)+" of "+TOTAL;
+  heads.forEach(function(h){var d=document.createElement("div");d.className="h";d.textContent=h[0];d.style.background=h[1];d.style.borderColor=h[2];grid.appendChild(d)});
+  var rows=CARDS[n-1];
+  for(var r=0;r<5;r++)for(var c=0;c<5;c++){
+    (function(i,r,c){
+      var b=document.createElement("button");
+      b.type="button";b.className="cell "+((r+c)%2===0?"a":"b");b.textContent=rows[r][c];
+      b.addEventListener("click",function(){marked[i]=!marked[i];render();save(cur,marked)});
+      grid.appendChild(b);cells.push(b);
+    })(r*5+c,r,c);
+  }
+  render();
+}
+function render(){
+  var f=full(marked),n=marked.filter(Boolean).length;
+  cells.forEach(function(b,i){b.classList.toggle("on",marked[i]);b.classList.toggle("full",f)});
+  msg.textContent=f?"BLACKOUT! 🌌":(n?n+" / 25 marked":"Tap a number to mark it");
+}
+function route(){
+  var m=/^#card-(\d+)$/.exec(location.hash),n=m?parseInt(m[1],10):0;
+  home.classList.add("hidden");play.classList.add("hidden");hostEl.classList.add("hidden");
+  if(location.hash==="#host"){hostEl.classList.remove("hidden");renderHost();window.scrollTo(0,0)}
+  else if(n>=1&&n<=TOTAL){play.classList.remove("hidden");buildCard(n);window.scrollTo(0,0)}
+  else{home.classList.remove("hidden");buildHome()}
+}
+var HK="galaxyHostCalled",called=[],sortMode=false,resetArm=false;
+try{var hs=JSON.parse(localStorage.getItem(HK));if(Array.isArray(hs))called=hs.filter(function(x,i){return x>=1&&x<=75&&hs.indexOf(x)===i})}catch(e){}
+function saveCalled(){try{localStorage.setItem(HK,JSON.stringify(called))}catch(e){}}
+function letterOf(n){return "BINGO".charAt(Math.floor((n-1)/15))}
+function cardState(idx){
+  var rows=CARDS[idx],m=[];
+  for(var r=0;r<5;r++)for(var c=0;c<5;c++)m.push(called.indexOf(rows[r][c])>=0);
+  var n=m.filter(Boolean).length;
+  return{rows:rows,m:m,n:n,bingo:n===25};
+}
+function renderHost(){
+  var last=called.length?called[called.length-1]:0;
+  document.getElementById("bl").textContent=last?letterOf(last):"";
+  document.getElementById("bn").textContent=last||"—";
+  document.getElementById("hc").textContent=called.length+" / 75 called";
+  document.getElementById("rc").textContent=called.length>1?"Previous: "+called.slice(-9,-1).reverse().join("  "):"";
+  var bd=document.getElementById("board");bd.innerHTML="";
+  for(var r=0;r<5;r++){
+    var l=document.createElement("div");l.className="bc l";l.textContent="BINGO".charAt(r);bd.appendChild(l);
+    for(var k=1;k<=15;k++){var n=r*15+k,d=document.createElement("div");d.className="bc"+(called.indexOf(n)>=0?" c":"");d.textContent=n;bd.appendChild(d)}
+  }
+  var states=[],winners=[],best=0;
+  for(var i=0;i<TOTAL;i++){var st=cardState(i);st.id=i+1;states.push(st);if(st.bingo)winners.push(pad(i+1));if(st.n>best)best=st.n}
+  var w=document.getElementById("wins");w.innerHTML="";
+  if(winners.length){var b=document.createElement("div");b.className="banner win";b.textContent="🌌 BLACKOUT: Card "+winners.join(", ");w.appendChild(b)}
+  else if(called.length){
+    var near=states.filter(function(s){return s.n===best}).map(function(s){return pad(s.id)});
+    var b2=document.createElement("div");b2.className="banner near";
+    b2.textContent="Closest ("+best+"/25): Card "+near.slice(0,8).join(", ")+(near.length>8?" +"+(near.length-8)+" more":"");w.appendChild(b2);
+  }
+  var list=states.slice();
+  if(sortMode)list.sort(function(a,b){return (b.bingo-a.bingo)||(b.n-a.n)||(a.id-b.id)});
+  var mn=document.getElementById("minis");mn.innerHTML="";
+  list.forEach(function(st){
+    var box=document.createElement("div");box.className="mini"+(st.bingo?" win":"");
+    var h=document.createElement("h4");h.innerHTML="<span>CARD "+pad(st.id)+"</span><span>"+st.n+"/25</span>";box.appendChild(h);
+    var g=document.createElement("div");g.className="mg";
+    for(var j=0;j<25;j++){var c=document.createElement("i");c.textContent=st.rows[Math.floor(j/5)][j%5];c.className=st.bingo?"w":(st.m[j]?"m":"");g.appendChild(c)}
+    box.appendChild(g);mn.appendChild(box);
+  });
+  document.getElementById("sort").textContent="Sort: "+(sortMode?"most marked first":"card number");
+  document.getElementById("hreset").textContent="Reset";resetArm=false;
+}
+function callNum(n){if(n>=1&&n<=75&&called.indexOf(n)<0){called.push(n);saveCalled();renderHost();return true}return false}
+document.getElementById("hostBtn").addEventListener("click",function(){location.hash="host"});
+document.getElementById("hback").addEventListener("click",function(){location.hash=""});
+document.getElementById("back").addEventListener("click",function(){location.hash=""});
+document.getElementById("prev").addEventListener("click",function(){location.hash="card-"+(cur===1?TOTAL:cur-1)});
+document.getElementById("next").addEventListener("click",function(){location.hash="card-"+(cur===TOTAL?1:cur+1)});
+document.getElementById("reset").addEventListener("click",function(){marked=new Array(25).fill(false);render();save(cur,marked)});
+document.getElementById("draw").addEventListener("click",function(){
+  var left=[];for(var n=1;n<=75;n++)if(called.indexOf(n)<0)left.push(n);
+  if(left.length)callNum(left[Math.floor(Math.random()*left.length)]);
+});
+document.getElementById("undo").addEventListener("click",function(){if(called.length){called.pop();saveCalled();renderHost()}});
+document.getElementById("mcall").addEventListener("click",function(){
+  var inp=document.getElementById("mi"),n=parseInt(inp.value,10);
+  if(callNum(n))inp.value="";else{inp.value="";inp.placeholder="Already called or invalid"}
+});
+document.getElementById("sort").addEventListener("click",function(){sortMode=!sortMode;renderHost()});
+document.getElementById("hreset").addEventListener("click",function(){
+  var b=document.getElementById("hreset");
+  if(!resetArm){resetArm=true;b.textContent="Tap again";return}
+  called=[];saveCalled();renderHost();
+});
+window.addEventListener("hashchange",route);
+route();
+</script>
+</body>
+</html>
