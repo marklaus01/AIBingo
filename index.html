@@ -100,10 +100,13 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
       <button class="btn red" id="offlinePlay" type="button" style="width:100%;margin-top:10px">Continue Offline</button>
       <p id="onlineStatus" class="legend" aria-live="polite">Connect to a room to play online.</p>
     </section>
-    <p class="hint">Or choose a card to play offline</p>
-    <div class="pick" id="pick"></div>
-    <div class="legend">Cyan dot = card has marks • Green outline = BLACKOUT</div>
-    <button class="btn blue" id="hostBtn" type="button" style="width:100%;margin-top:14px">🎤 Host mode</button>
+    <section id="offlinePicker" class="hidden" aria-label="Offline card selection">
+      <div class="nav"><button class="btn blue" id="offlineBack" type="button">← Back to Main Menu</button></div>
+      <p class="hint">Choose a card to play offline</p>
+      <div class="pick" id="pick"></div>
+      <div class="legend">Cyan dot = card has marks • Green outline = BLACKOUT</div>
+      <button class="btn blue" id="hostBtn" type="button" style="width:100%;margin-top:14px">🎤 Host mode</button>
+    </section>
   </div>
   <div id="play" class="hidden">
     <div class="nav">
@@ -137,6 +140,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
     <div id="wins"></div>
     <div class="hrow"><button class="btn blue" id="sort" type="button">Sort: card number</button></div>
     <div class="minis" id="minis"></div>
+    <div class="hrow"><button class="btn red" id="closeRoom" type="button" style="width:100%">✖ Close Room</button></div>
   </div>
 </div>
 <script>
@@ -238,16 +242,16 @@ function callNum(n){if(n>=1&&n<=75&&called.indexOf(n)<0){called.push(n);saveCall
 document.getElementById("hostBtn").addEventListener("click",function(){location.hash="host"});
 document.getElementById("hback").addEventListener("click",function(){
   // Return to the lobby without ending the active room or clearing recovery data.
-  location.hash="";
+  if(location.hash) history.replaceState(null,'',location.pathname+location.search);
   showOnline();
-  status("Back at lobby. Your host room is still active and can be restored.");
+  status("Back at main menu. Your host room is still active and can be restored.");
   window.scrollTo(0,0);
 });
 document.getElementById("back").addEventListener("click",function(){location.hash=""});
 document.getElementById("playerLobbyBtn").addEventListener("click",function(){
   if(location.hash) history.replaceState(null,'',location.pathname+location.search);
   showOnline();
-  status(role==='player'&&roomCode?`Connected to room ${roomCode}. Your card and marks are saved.`:'Returned to lobby.');
+  status(role==='player'&&roomCode?`Connected to room ${roomCode}. Your card and marks are saved.`:'Returned to main menu.');
   window.scrollTo(0,0);
 });
 document.getElementById("prev").addEventListener("click",function(){location.hash="card-"+(cur===1?TOTAL:cur-1)});
@@ -296,7 +300,7 @@ const db = getDatabase(app);
 const auth = getAuth(app);
 window.galaxyRoomPlayers = [];
 let role = null, roomCode = null, uid = null, playerCardId = 0;
-let stopCalled = null, stopPlayers = null, stopPlayer = null, stopReset = null;
+let stopCalled = null, stopPlayers = null, stopPlayer = null, stopReset = null, stopRoomClosed = null;
 let previousRemoteResetVersion = null;
 let playerNoticeTimer = null;
 function showPlayerResetNotice(){
@@ -319,6 +323,8 @@ async function restoreSession(){
   await ensureAuth();
   if(saved.uid !== uid){ clearSession(); return false; }
   const base=`rooms/${saved.roomCode}`;
+  const closedSnap=await get(ref(db,`${base}/roomClosed`));
+  if(closedSnap.val()===true){ clearSession(); return false; }
   if(saved.role==='host'){
     const hs=await get(ref(db,`${base}/hostUid`));
     if(!hs.exists() || hs.val()!==uid){ clearSession(); return false; }
@@ -351,12 +357,32 @@ const status = msg => { $('onlineStatus').textContent = msg; };
 const codeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function makeCode(){ let out=''; for(let i=0;i<6;i++) out += codeChars[Math.floor(Math.random()*codeChars.length)]; return out; }
 async function ensureAuth(){ if(!auth.currentUser) await signInAnonymously(auth); uid=auth.currentUser.uid; }
-function showOnline(){ $('onlineWelcome').classList.remove('hidden'); $('home').classList.remove('hidden'); $('play').classList.add('hidden'); $('host').classList.add('hidden'); }
+function showOnline(){ $('onlineWelcome').classList.remove('hidden'); $('offlinePicker').classList.add('hidden'); $('home').classList.remove('hidden'); $('play').classList.add('hidden'); $('host').classList.add('hidden'); }
 function showExisting(){ $('onlineWelcome').classList.add('hidden'); }
 function showRoute(){ showExisting(); route(); }
-function listenRoom(){
+function stopRoomListeners(){
   if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopReset) stopReset();
+  if(stopRoomClosed) stopRoomClosed(); if(stopPlayer) stopPlayer();
+  stopCalled=stopPlayers=stopReset=stopRoomClosed=stopPlayer=null;
+}
+function handleRoomClosed(){
+  const closedRoom=roomCode;
+  stopRoomListeners();
+  clearSession();
+  role=null; roomCode=null; playerCardId=0;
+  location.hash=''; showOnline();
+  status(`Room ${closedRoom} has been closed by the host. You have been returned to the main menu.`);
+  window.scrollTo(0,0);
+}
+function listenRoom(){
+  if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopReset) stopReset(); if(stopRoomClosed) stopRoomClosed();
   previousRemoteResetVersion = null;
+  stopRoomClosed=onValue(ref(db,`rooms/${roomCode}/roomClosed`),snap=>{
+    if(snap.val()===true){
+      if(role==='host') status('This room is closed.');
+      handleRoomClosed();
+    }
+  });
   stopCalled=onValue(ref(db,`rooms/${roomCode}/called`),snap=>{
     const value=snap.val();
     if(Array.isArray(value)){
@@ -401,6 +427,7 @@ async function createRoom(){
     if(!reserved) throw new Error('Could not reserve a unique room code. Please try again.');
     await set(ref(db,`rooms/${code}/called`),[]);
     await set(ref(db,`rooms/${code}/resetVersion`),0);
+    await set(ref(db,`rooms/${code}/roomClosed`),false);
     role='host'; roomCode=code; called=[]; saveCalled(); saveSession();
     $('hostRoomInfo').textContent=`ROOM CODE: ${code} • Share this code with your players`;
     $('hostRoomInfo').classList.remove('hidden');
@@ -416,6 +443,8 @@ async function joinRoom(){
     status('Joining room…'); await ensureAuth();
     const hostSnap=await get(ref(db,`rooms/${code}/hostUid`));
     if(!hostSnap.exists()){status('Room not found. Check the code with your host.');return;}
+    const closedSnap=await get(ref(db,`rooms/${code}/roomClosed`));
+    if(closedSnap.val()===true){status('This room has been closed by the host. Ask the host to create a new room.');return;}
     roomCode=code; role='player'; playerCardId=0; previousRemoteResetVersion=null;
     if($('playerNotice')) $('playerNotice').classList.add('hidden');
     await set(ref(db,`rooms/${code}/players/${uid}`),{name:name.slice(0,20),cardId:0,marks:{}});
@@ -436,13 +465,24 @@ async function joinRoom(){
   }catch(e){status('Could not join room: '+e.message);}
 }
 $('createRoom').addEventListener('click',createRoom);
+$('closeRoom').addEventListener('click',async()=>{
+  if(role!=='host'||!roomCode) return;
+  const closingCode=roomCode;
+  if(!confirm(`Close room ${closingCode}? All connected players will be returned to the main menu, and nobody else will be able to join this room.`)) return;
+  try{
+    await set(ref(db,`rooms/${closingCode}/roomClosed`),true);
+    status(`Room ${closingCode} closed.`);
+    handleRoomClosed();
+  }catch(e){status('Could not close room: '+e.message);}
+});
 $('joinRoom').addEventListener('click',joinRoom);
 $('offlinePlay').addEventListener('click',()=>{
-  if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopReset) stopReset(); if(stopPlayer) stopPlayer();
-  stopCalled=stopPlayers=stopPlayer=stopReset=null;
+  $('onlineWelcome').classList.add('hidden'); $('offlinePicker').classList.remove('hidden');
+  stopRoomListeners();
   role=null;roomCode=null;uid=null;playerCardId=0; clearSession();
-  showOnline();location.hash='';showRoute();status('Offline mode.');
+  location.hash=''; showOnline(); $('onlineWelcome').classList.add('hidden'); $('offlinePicker').classList.remove('hidden'); showRoute(); status('Offline mode. Choose a card to play.'); window.scrollTo(0,0);
 });
+$('offlineBack').addEventListener('click',()=>{ location.hash=''; showOnline(); status('Returned to the main menu.'); window.scrollTo(0,0); });
 // When a player selects a card, register that card in their room profile.
 $('pick').addEventListener('click',async e=>{
   if(role!=='player'||!roomCode||!e.target.matches('button.pk')) return;
