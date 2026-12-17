@@ -321,7 +321,15 @@ async function joinRoom(){
         if(remoteMarks.length===25){ marked=remoteMarks; render(); }
       }
     });
-    showExisting(); location.hash='';
+    // Explicitly show the card picker after joining.
+    // The hash is usually already empty on the lobby, so assigning ''
+    // does not fire hashchange; route() alone would leave every screen hidden.
+    showExisting();
+    play.classList.add('hidden');
+    hostEl.classList.add('hidden');
+    home.classList.remove('hidden');
+    buildHome();
+    window.scrollTo(0,0);
     status(`Joined room ${code}. Choose your Bingo card.`);
   }catch(e){status('Could not join room: '+e.message);}
 }
