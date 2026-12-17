@@ -84,11 +84,14 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
 #onlineStatus{min-height:18px;word-break:break-word}
 #playerNotice{position:sticky;top:8px;z-index:50;margin:8px 0 12px;padding:14px 12px;border:2px solid #fbbf24;border-radius:14px;background:linear-gradient(135deg,#78350f,#9a3412);color:#fff7ed;text-align:center;font-weight:800;font-size:15px;line-height:1.4;box-shadow:0 0 22px rgba(251,191,36,.55)}
 #playerNotice.hidden{display:none}
+#blackoutBroadcast{margin:10px 0;padding:16px 12px;border:2px solid #86efac;border-radius:15px;background:linear-gradient(135deg,#14532d,#166534,#064e3b);color:#f0fdf4;text-align:center;font-weight:900;font-size:16px;line-height:1.45;box-shadow:0 0 24px rgba(34,197,94,.55)}
+#blackoutBroadcast.hidden{display:none}
 
 </style>
 </head>
 <body>
 <div class="card">
+  <div id="blackoutBroadcast" class="hidden" role="alert" aria-live="assertive"></div>
   <div id="home" class="hidden">
     <div class="top"><div class="ed">✦ COSMIC EDITION ✦</div><h1>BINGO</h1><div class="rule">BLACKOUT • MARK ALL 25 NUMBERS TO WIN</div></div>
     <section id="onlineWelcome" aria-label="Online multiplayer lobby">
@@ -114,7 +117,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
       <button class="btn blue" id="prev" type="button">◀</button>
       <button class="btn blue" id="next" type="button">▶</button>
     </div>
-    <button class="btn blue" id="playerLobbyBtn" type="button" style="width:100%;margin:-3px 0 12px">← Player Lobby</button>
+    <button class="btn blue" id="playerLobbyBtn" type="button" style="width:100%;margin:-3px 0 12px">← Back to Player Lobby</button>
     <div class="top"><div class="ed">✦ COSMIC EDITION ✦</div><h1>BINGO</h1><div class="rule">BLACKOUT • MARK ALL 25 NUMBERS TO WIN</div>
       <div class="row"><span>Full 25-Number Grid</span><b id="cn"></b></div></div>
     <div id="playerNotice" class="hidden" role="alert" aria-live="assertive">⚠️ THE HOST HAS RESET THE GAME. Please get ready for a new round.</div>
@@ -125,7 +128,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
     <div class="fl"><span>Galaxy Theme Bingo</span><span id="ct"></span></div>
   </div>
   <div id="host" class="hidden">
-    <div class="nav"><button class="btn blue" id="hback" type="button">← Back to Lobby</button></div>
+    <div class="nav"><button class="btn red" id="closeRoom" type="button" style="width:100%">✖ Close Room</button></div>
     <div class="top"><div class="ed">✦ COSMIC EDITION ✦</div><h1 style="font-size:30px;letter-spacing:6px">HOST</h1><div class="rule">BLACKOUT • FIRST CARD WITH ALL 25 NUMBERS WINS</div></div>
     <div id="hostRoomInfo" class="banner near hidden"></div><div id="hostPlayers" class="legend"></div><div class="called-label" aria-live="polite">✦ Last Number Called ✦</div><div class="ball" role="status" aria-live="polite" aria-label="Latest bingo number called"><span class="l" id="bl">READY</span><span class="n" id="bn">—</span></div>
     <div class="cnt" id="hc"></div>
@@ -140,7 +143,6 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
     <div id="wins"></div>
     <div class="hrow"><button class="btn blue" id="sort" type="button">Sort: card number</button></div>
     <div class="minis" id="minis"></div>
-    <div class="hrow"><button class="btn red" id="closeRoom" type="button" style="width:100%">✖ Close Room</button></div>
   </div>
 </div>
 <script>
@@ -159,8 +161,9 @@ function buildHome(){
     (function(n){
       var m=load(n),b=document.createElement("button");
       b.type="button";b.className="pk"+(m.some(Boolean)?" has":"")+(full(m)?" done":"");
+      b.dataset.cardId=String(n);
       b.textContent=n;
-      b.addEventListener("click",function(){location.hash="card-"+n});
+      b.addEventListener("click",function(){if(window.__galaxyOnlinePlayerSelecting)return;location.hash="card-"+n});
       pick.appendChild(b);
     })(n);
   }
@@ -240,18 +243,17 @@ function renderHost(){
 }
 function callNum(n){if(n>=1&&n<=75&&called.indexOf(n)<0){called.push(n);saveCalled();renderHost();return true}return false}
 document.getElementById("hostBtn").addEventListener("click",function(){location.hash="host"});
-document.getElementById("hback").addEventListener("click",function(){
-  // Return to the lobby without ending the active room or clearing recovery data.
-  if(location.hash) history.replaceState(null,'',location.pathname+location.search);
-  showOnline();
-  status("Back at main menu. Your host room is still active and can be restored.");
-  window.scrollTo(0,0);
-});
+
 document.getElementById("back").addEventListener("click",function(){location.hash=""});
 document.getElementById("playerLobbyBtn").addEventListener("click",function(){
-  if(location.hash) history.replaceState(null,'',location.pathname+location.search);
-  showOnline();
-  status(role==='player'&&roomCode?`Connected to room ${roomCode}. Your card and marks are saved.`:'Returned to main menu.');
+  // Return to the main-menu Online Multiplayer Lobby without leaving the room.
+  history.replaceState(null,'',location.pathname+location.search);
+  $('home').classList.remove('hidden');
+  $('onlineWelcome').classList.remove('hidden');
+  $('offlinePicker').classList.add('hidden');
+  $('play').classList.add('hidden');
+  $('host').classList.add('hidden');
+  status(role==='player'&&roomCode?`Player Lobby • Room ${roomCode} • Your session and selected card are saved.`:'Returned to the main menu.');
   window.scrollTo(0,0);
 });
 document.getElementById("prev").addEventListener("click",function(){location.hash="card-"+(cur===1?TOTAL:cur-1)});
@@ -263,8 +265,31 @@ document.getElementById("draw").addEventListener("click",function(){
 });
 document.getElementById("undo").addEventListener("click",function(){if(called.length){called.pop();saveCalled();renderHost()}});
 document.getElementById("mcall").addEventListener("click",function(){
-  var inp=document.getElementById("mi"),n=parseInt(inp.value,10);
-  if(callNum(n))inp.value="";else{inp.value="";inp.placeholder="Already called or invalid"}
+  var inp=document.getElementById("mi");
+  var raw=String(inp.value||"").trim();
+  var n=raw===""?NaN:Number(raw);
+  if(!Number.isInteger(n)||n<1||n>75){
+    inp.setCustomValidity("Enter a whole number from 1 to 75.");
+    inp.reportValidity();
+    inp.setCustomValidity("");
+    inp.focus();
+    return;
+  }
+  // Use the Firebase-aware wrapper installed by the online module.
+  if(window.callNum && window.callNum(n)){
+    inp.value="";
+    inp.placeholder="Type a number 1-75";
+  }else{
+    inp.value="";
+    inp.placeholder="Already called — enter another";
+    inp.focus();
+  }
+});
+document.getElementById("mi").addEventListener("keydown",function(e){
+  if(e.key==="Enter"){
+    e.preventDefault();
+    document.getElementById("mcall").click();
+  }
 });
 document.getElementById("sort").addEventListener("click",function(){sortMode=!sortMode;renderHost()});
 document.getElementById("hreset").addEventListener("click",function(){
@@ -384,6 +409,29 @@ function handleRoomClosed(){
   status(`Room ${closedRoom} has been closed by the host. You have been returned to the main menu.`);
   window.scrollTo(0,0);
 }
+function normalizedPlayerMarks(value){
+  if(Array.isArray(value)) return value.map(Boolean).slice(0,25);
+  if(value && typeof value==='object') return Array.from({length:25},(_,i)=>Boolean(value[i]));
+  return [];
+}
+function updateBlackoutBroadcast(players){
+  const winners=[];
+  Object.values(players||{}).forEach(p=>{
+    const marks=normalizedPlayerMarks(p && p.marks);
+    if(p && Number(p.cardId)>=1 && marks.length===25 && marks.every(Boolean)){
+      winners.push(`${p.name||'Player'} (Card ${String(p.cardId).padStart(2,'0')})`);
+    }
+  });
+  const el=$('blackoutBroadcast');
+  if(!el) return;
+  if(winners.length){
+    el.textContent=`🌌 BLACKOUT! ${winners.join(', ')} ${winners.length===1?'has':'have'} marked all 25 numbers! 🎉`;
+    el.classList.remove('hidden');
+  }else{
+    el.classList.add('hidden');
+    el.textContent='';
+  }
+}
 function listenRoom(){
   if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopReset) stopReset(); if(stopRoomClosed) stopRoomClosed();
   previousRemoteResetVersion = null;
@@ -421,6 +469,7 @@ function listenRoom(){
     const players=snap.val()||{};
     const entries=Object.values(players);
     window.galaxyRoomPlayers=entries;
+    updateBlackoutBroadcast(players);
     if($('hostPlayers')) $('hostPlayers').textContent=role==='host'?`PLAYERS (${entries.length}): `+entries.map(p=>(p.name||'Player')+(p.cardId?` (Card ${String(p.cardId).padStart(2,'0')})`:' (No card selected)')).join(' • '):'';
     if(role==='host' && location.hash==='#host') renderHost();
   });
@@ -493,17 +542,31 @@ $('offlinePlay').addEventListener('click',()=>{
   location.hash=''; showOnline(); $('onlineWelcome').classList.add('hidden'); $('offlinePicker').classList.remove('hidden'); showRoute(); status('Offline mode. Choose a card to play.'); window.scrollTo(0,0);
 });
 $('offlineBack').addEventListener('click',()=>{ location.hash=''; showOnline(); status('Returned to the main menu.'); window.scrollTo(0,0); });
-// When a player selects a card, register that card in their room profile.
+// Online card selection: handle all 60 cards reliably, save the assignment first,
+// then open the selected card. Offline card selection keeps its normal hash navigation.
 $('pick').addEventListener('click',async e=>{
-  if(role!=='player'||!roomCode||!e.target.matches('button.pk')) return;
-  const id=Number(e.target.textContent); playerCardId=id; saveSession();
+  const button=e.target.closest('button.pk');
+  if(!button || role!=='player' || !roomCode) return;
+  e.preventDefault();
+  e.stopPropagation();
+  window.__galaxyOnlinePlayerSelecting=true;
+  const id=Number(button.dataset.cardId || button.textContent.trim());
+  if(!Number.isInteger(id) || id<1 || id>TOTAL){ status('Invalid card selection. Please choose a card from 1 to 60.'); return; }
+  button.disabled=true;
+  status(`Saving Card ${id}…`);
   try{
     await set(ref(db,`rooms/${roomCode}/players/${uid}`),{
       name:$('playerNameInput').value.trim().slice(0,20) || 'Player',
       cardId:id,
       marks:load(id)
     });
-  }catch(err){status('Could not select card: '+err.message);}
+    playerCardId=id;
+    saveSession();
+    location.hash='card-'+id;
+    status(`Card ${id} selected. Good luck!`);
+  }catch(err){
+    status('Could not select Card '+id+': '+err.message);
+  }finally{ button.disabled=false; window.__galaxyOnlinePlayerSelecting=false; }
 },true);
 // Persist a player's own manual marks, never the host's called-number state.
 const originalSave=window.save;
