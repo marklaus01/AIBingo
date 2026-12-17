@@ -43,6 +43,14 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
 .nav{display:flex;gap:8px;margin-bottom:12px}
 .nav .btn{flex:1;padding:10px 6px;font-size:14px}
 .called-label{text-align:center;margin:14px 0 4px;font-size:13px;font-weight:900;letter-spacing:3px;color:#67e8f9;text-transform:uppercase;text-shadow:0 0 12px rgba(34,211,238,.65)}
+.player-callout{margin:10px 0 14px;padding:12px 14px 14px;border:3px solid #fde68a;border-radius:20px;text-align:center;background:radial-gradient(circle at 50% 0%,rgba(251,191,36,.28),transparent 65%),linear-gradient(145deg,#32106d,#101b49 68%,#082f49);box-shadow:0 0 0 3px rgba(251,191,36,.13),0 0 25px rgba(250,204,21,.42);color:#fff;position:relative;overflow:hidden}
+.player-callout .pc-label{font-size:12px;font-weight:900;letter-spacing:2.5px;color:#fde68a;text-transform:uppercase}
+.player-callout .pc-ball{width:112px;height:112px;margin:9px auto 7px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 28% 22%,#fff7c2 0,#fbbf24 24%,#f97316 65%,#9a3412 100%);border:5px solid #fff0a6;box-shadow:0 0 0 5px rgba(251,191,36,.15),0 0 26px rgba(251,191,36,.8),inset 0 -8px 16px rgba(124,45,18,.3);text-shadow:0 2px 7px rgba(70,20,0,.8);animation:calledGlow 2s ease-in-out infinite}
+.player-callout .pc-letter{font-size:20px;font-weight:900;line-height:1}
+.player-callout .pc-number{font-size:55px;font-weight:1000;line-height:1;font-variant-numeric:tabular-nums}
+.player-callout .pc-count{font-size:12px;font-weight:800;color:#e9d5ff;letter-spacing:.5px}
+.player-callout.waiting{border-color:#67e8f9;box-shadow:0 0 18px rgba(56,189,248,.25)}
+@media(max-width:380px){.player-callout .pc-ball{width:98px;height:98px}.player-callout .pc-number{font-size:48px}}
 .ball{width:176px;height:176px;border-radius:50%;margin:8px auto 12px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 28% 24%,#fff7c2 0,#fbbf24 22%,#f97316 58%,#9a3412 100%);border:6px solid #fde68a;color:#fff;font-weight:900;box-shadow:0 0 0 7px rgba(251,191,36,.13),0 0 28px rgba(251,191,36,.75),inset 0 -10px 22px rgba(124,45,18,.28);text-shadow:0 3px 8px rgba(70,20,0,.65);animation:calledGlow 2s ease-in-out infinite;position:relative}
 .ball:after{content:"";position:absolute;inset:-13px;border:2px solid rgba(253,230,138,.45);border-radius:50%;animation:calledRing 2.4s ease-out infinite;pointer-events:none}
 .ball .l{font-size:27px;line-height:1;margin-bottom:4px;letter-spacing:3px}.ball .n{font-size:78px;line-height:.95;font-variant-numeric:tabular-nums}
@@ -74,6 +82,8 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
 #onlineWelcome{border:1px solid #5b3fa8;border-radius:16px;padding:14px;background:rgba(16,20,46,.88);margin:10px 0}
 #onlineWelcome .man{flex-wrap:wrap}#onlineWelcome input{width:100%;min-height:44px}
 #onlineStatus{min-height:18px;word-break:break-word}
+#playerNotice{position:sticky;top:8px;z-index:50;margin:8px 0 12px;padding:14px 12px;border:2px solid #fbbf24;border-radius:14px;background:linear-gradient(135deg,#78350f,#9a3412);color:#fff7ed;text-align:center;font-weight:800;font-size:15px;line-height:1.4;box-shadow:0 0 22px rgba(251,191,36,.55)}
+#playerNotice.hidden{display:none}
 
 </style>
 </head>
@@ -101,9 +111,11 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
       <button class="btn blue" id="prev" type="button">◀</button>
       <button class="btn blue" id="next" type="button">▶</button>
     </div>
+    <button class="btn blue" id="playerLobbyBtn" type="button" style="width:100%;margin:-3px 0 12px">← Player Lobby</button>
     <div class="top"><div class="ed">✦ COSMIC EDITION ✦</div><h1>BINGO</h1><div class="rule">BLACKOUT • MARK ALL 25 NUMBERS TO WIN</div>
       <div class="row"><span>Full 25-Number Grid</span><b id="cn"></b></div></div>
-    <div id="playerLive" class="banner near hidden" aria-live="polite">Waiting for the host to draw the first number…</div>
+    <div id="playerNotice" class="hidden" role="alert" aria-live="assertive">⚠️ THE HOST HAS RESET THE GAME. Please get ready for a new round.</div>
+    <div id="playerLive" class="player-callout hidden waiting" aria-live="polite" role="status"><div class="pc-label">✦ Latest Number Called ✦</div><div class="pc-ball"><span class="pc-letter" id="playerLiveLetter">READY</span><strong class="pc-number" id="playerLiveNumber">—</strong></div><div class="pc-count" id="playerLiveCount">Waiting for the host to draw…</div></div>
     <div class="grid" id="grid"></div>
     <div class="bar"><div id="msg"></div><button class="btn red" id="reset" type="button" style="font-size:16px;padding:12px 22px">Reset</button></div>
     <div class="foot">✧ ✦ ★ ✦ ✧</div>
@@ -230,6 +242,7 @@ document.getElementById("hback").addEventListener("click",function(){
   window.scrollTo(0,0);
 });
 document.getElementById("back").addEventListener("click",function(){location.hash=""});
+document.getElementById("playerLobbyBtn").addEventListener("click",function(){ showOnline(); status(role==='player'&&roomCode?`Connected to room ${roomCode}. Your card and marks are saved.`:'Returned to lobby.'); window.scrollTo(0,0); });
 document.getElementById("prev").addEventListener("click",function(){location.hash="card-"+(cur===1?TOTAL:cur-1)});
 document.getElementById("next").addEventListener("click",function(){location.hash="card-"+(cur===TOTAL?1:cur+1)});
 document.getElementById("reset").addEventListener("click",function(){marked=new Array(25).fill(false);render();save(cur,marked)});
@@ -272,6 +285,15 @@ const db = getDatabase(app);
 const auth = getAuth(app);
 let role = null, roomCode = null, uid = null, playerCardId = 0;
 let stopCalled = null, stopPlayers = null, stopPlayer = null;
+let previousRemoteCalledCount = null;
+let playerNoticeTimer = null;
+function showPlayerResetNotice(){
+  const notice = $('playerNotice');
+  if(!notice) return;
+  notice.classList.remove('hidden');
+  if(playerNoticeTimer) clearTimeout(playerNoticeTimer);
+  playerNoticeTimer = setTimeout(()=>notice.classList.add('hidden'), 10000);
+}
 const SESSION_KEY = 'galaxyBingoOnlineSession';
 function saveSession(){
   if(!role || !roomCode || !uid) return;
@@ -322,13 +344,26 @@ function showExisting(){ $('onlineWelcome').classList.add('hidden'); }
 function showRoute(){ showExisting(); route(); }
 function listenRoom(){
   if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers();
+  previousRemoteCalledCount = null;
   stopCalled=onValue(ref(db,`rooms/${roomCode}/called`),snap=>{
     const value=snap.val();
-    if(Array.isArray(value)){ called=value.filter(n=>Number.isInteger(n)&&n>=1&&n<=75); saveCalled(); if(location.hash==='#host') renderHost(); }
+    if(Array.isArray(value)){
+      const nextCalled=value.filter(n=>Number.isInteger(n)&&n>=1&&n<=75);
+      // Ignore the first snapshot (including a player just joining an empty room).
+      // Notify players only when an active round is reset from called numbers to zero.
+      if(role==='player' && previousRemoteCalledCount!==null && previousRemoteCalledCount>0 && nextCalled.length===0){
+        showPlayerResetNotice();
+      }
+      previousRemoteCalledCount=nextCalled.length;
+      called=nextCalled; saveCalled(); if(location.hash==='#host') renderHost();
+    }
     const last=called.length?called[called.length-1]:0;
     if($('playerLive')) {
       $('playerLive').classList.toggle('hidden',!roomCode||role!=='player');
-      $('playerLive').textContent=last?`HOST CALLED: ${letterOf(last)}-${last} • ${called.length}/75 numbers called`:`Waiting for the host to draw the first number…`;
+      $('playerLive').classList.toggle('waiting',!last);
+      $('playerLiveLetter').textContent=last?letterOf(last):'READY';
+      $('playerLiveNumber').textContent=last?last:'—';
+      $('playerLiveCount').textContent=last?`${called.length} / 75 numbers called`:'Waiting for the host to draw the first number…';
     }
   });
   stopPlayers=onValue(ref(db,`rooms/${roomCode}/players`),snap=>{
@@ -360,7 +395,8 @@ async function joinRoom(){
     status('Joining room…'); await ensureAuth();
     const hostSnap=await get(ref(db,`rooms/${code}/hostUid`));
     if(!hostSnap.exists()){status('Room not found. Check the code with your host.');return;}
-    roomCode=code; role='player'; playerCardId=0;
+    roomCode=code; role='player'; playerCardId=0; previousRemoteCalledCount=null;
+    if($('playerNotice')) $('playerNotice').classList.add('hidden');
     await set(ref(db,`rooms/${code}/players/${uid}`),{name:name.slice(0,20),cardId:0,marks:{}});
     saveSession();
     if($('playerLive')) $('playerLive').classList.remove('hidden');
