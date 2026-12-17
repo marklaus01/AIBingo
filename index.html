@@ -117,7 +117,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
       <button class="btn blue" id="prev" type="button">◀</button>
       <button class="btn blue" id="next" type="button">▶</button>
     </div>
-    <button class="btn blue" id="playerLobbyBtn" type="button" style="width:100%;margin:-3px 0 12px">← Back to Lobby</button>
+    <button class="btn blue" id="playerLobbyBtn" type="button" style="width:100%;margin:-3px 0 12px">↩ Leave Room</button>
     <div class="top"><div class="ed">✦ COSMIC EDITION ✦</div><h1>BINGO</h1><div class="rule">BLACKOUT • MARK ALL 25 NUMBERS TO WIN</div>
       <div class="row"><span>Full 25-Number Grid</span><b id="cn"></b></div></div>
     <div id="playerNotice" class="hidden" role="alert" aria-live="assertive">⚠️ THE HOST HAS RESET THE GAME. Please get ready for a new round.</div>
@@ -246,8 +246,8 @@ document.getElementById("hostBtn").addEventListener("click",function(){location.
 
 document.getElementById("back").addEventListener("click",function(){location.hash=""});
 document.getElementById("playerLobbyBtn").addEventListener("click",function(){
-  // Classic script cannot read Firebase module-local variables; delegate the action.
-  window.dispatchEvent(new CustomEvent("galaxy-return-player-lobby"));
+  if(!confirm("Leave this Bingo room? Your player entry will be removed from the room.")) return;
+  window.dispatchEvent(new CustomEvent("galaxy-leave-player-room"));
 });
 document.getElementById("prev").addEventListener("click",function(){location.hash="card-"+(cur===1?TOTAL:cur-1)});
 document.getElementById("next").addEventListener("click",function(){location.hash="card-"+(cur===TOTAL?1:cur+1)});
@@ -300,7 +300,7 @@ route();
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getDatabase, ref, get, set, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+import { getDatabase, ref, get, set, remove, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
 import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 
 const firebaseConfig = {
@@ -372,6 +372,25 @@ async function restoreSession(){
 }
 const $ = id => document.getElementById(id);
 const status = msg => { $('onlineStatus').textContent = msg; };
+window.addEventListener('galaxy-leave-player-room', async()=>{
+  if(role!=='player' || !roomCode || !uid){
+    status('There is no active player room to leave.');
+    return;
+  }
+  const leavingCode=roomCode;
+  try{
+    await remove(ref(db,`rooms/${leavingCode}/players/${uid}`));
+    stopRoomListeners();
+    clearSession();
+    role=null; roomCode=null; playerCardId=0;
+    location.hash='';
+    showOnline();
+    status(`You have left room ${leavingCode}.`);
+    window.scrollTo(0,0);
+  }catch(e){
+    status('Could not leave room: '+e.message);
+  }
+});
 window.addEventListener('galaxy-return-player-lobby',()=>{
   history.replaceState(null,'',location.pathname+location.search);
   $('home').classList.remove('hidden');
@@ -413,16 +432,20 @@ function handleRoomClosed(){
   window.scrollTo(0,0);
 }
 function normalizedPlayerMarks(value){
-  if(Array.isArray(value)) return value.map(Boolean).slice(0,25);
-  if(value && typeof value==='object') return Array.from({length:25},(_,i)=>Boolean(value[i]));
+  // Realtime Database may return a dense array or an object with numeric keys.
+  // Normalize both formats to exactly 25 Boolean values.
+  if(Array.isArray(value)) return Array.from({length:25},(_,i)=>value[i]===true || value[i]===1 || value[i]==='true');
+  if(value && typeof value==='object') return Array.from({length:25},(_,i)=>value[i]===true || value[String(i)]===true || value[i]===1 || value[String(i)]===1);
   return [];
 }
 function updateBlackoutBroadcast(players){
   const winners=[];
-  Object.values(players||{}).forEach(p=>{
-    const marks=normalizedPlayerMarks(p && p.marks);
-    if(p && Number(p.cardId)>=1 && marks.length===25 && marks.every(Boolean)){
-      winners.push(`${p.name||'Player'} (Card ${String(p.cardId).padStart(2,'0')})`);
+  Object.entries(players||{}).forEach(([playerUid,p])=>{
+    if(!p) return;
+    const cardId=Number(p.cardId);
+    const marks=normalizedPlayerMarks(p.marks);
+    if(Number.isInteger(cardId) && cardId>=1 && cardId<=60 && marks.every(Boolean)){
+      winners.push(`${p.name||'Player'} (Card ${String(cardId).padStart(2,'0')})`);
     }
   });
   const el=$('blackoutBroadcast');
@@ -430,9 +453,11 @@ function updateBlackoutBroadcast(players){
   if(winners.length){
     el.textContent=`🌌 BLACKOUT! ${winners.join(', ')} ${winners.length===1?'has':'have'} marked all 25 numbers! 🎉`;
     el.classList.remove('hidden');
+    el.setAttribute('aria-label',el.textContent);
   }else{
     el.classList.add('hidden');
     el.textContent='';
+    el.removeAttribute('aria-label');
   }
 }
 function listenRoom(){
