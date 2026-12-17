@@ -261,6 +261,46 @@ const db = getDatabase(app);
 const auth = getAuth(app);
 let role = null, roomCode = null, uid = null, playerCardId = 0;
 let stopCalled = null, stopPlayers = null, stopPlayer = null;
+const SESSION_KEY = 'galaxyBingoOnlineSession';
+function saveSession(){
+  if(!role || !roomCode || !uid) return;
+  try{ localStorage.setItem(SESSION_KEY, JSON.stringify({role, roomCode, uid, playerCardId})); }catch(e){}
+}
+function clearSession(){ try{ localStorage.removeItem(SESSION_KEY); }catch(e){} }
+async function restoreSession(){
+  let saved;
+  try{ saved=JSON.parse(localStorage.getItem(SESSION_KEY)||'null'); }catch(e){ saved=null; }
+  if(!saved || !['host','player'].includes(saved.role) || !/^[A-Z0-9]{6}$/.test(saved.roomCode||'')) return false;
+  await ensureAuth();
+  if(saved.uid !== uid){ clearSession(); return false; }
+  const base=`rooms/${saved.roomCode}`;
+  if(saved.role==='host'){
+    const hs=await get(ref(db,`${base}/hostUid`));
+    if(!hs.exists() || hs.val()!==uid){ clearSession(); return false; }
+    role='host'; roomCode=saved.roomCode; playerCardId=0;
+    $('hostRoomInfo').textContent=`ROOM CODE: ${roomCode} • Share this code with your players`;
+    $('hostRoomInfo').classList.remove('hidden');
+  }else{
+    const ps=await get(ref(db,`${base}/players/${uid}`));
+    if(!ps.exists()){ clearSession(); return false; }
+    role='player'; roomCode=saved.roomCode; playerCardId=Number(saved.playerCardId||ps.val().cardId||0);
+    $('playerNameInput').value=ps.val().name||'';
+    $('roomCodeInput').value=roomCode;
+  }
+  listenRoom();
+  if(role==='player'){
+    if(stopPlayer) stopPlayer();
+    stopPlayer=onValue(ref(db,`${base}/players/${uid}`),snap=>{
+      const pl=snap.val();
+      if(pl && pl.cardId && pl.cardId!==playerCardId) playerCardId=pl.cardId;
+      if(pl && pl.cardId && cur===pl.cardId && pl.marks){
+        const rm=Array.isArray(pl.marks)?pl.marks:Object.keys(pl.marks).sort((a,b)=>Number(a)-Number(b)).map(k=>!!pl.marks[k]);
+        if(rm.length===25){ marked=rm; render(); }
+      }
+    });
+  }
+  return true;
+}
 const $ = id => document.getElementById(id);
 const status = msg => { $('onlineStatus').textContent = msg; };
 const codeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -268,6 +308,7 @@ function makeCode(){ let out=''; for(let i=0;i<6;i++) out += codeChars[Math.floo
 async function ensureAuth(){ if(!auth.currentUser) await signInAnonymously(auth); uid=auth.currentUser.uid; }
 function showOnline(){ $('onlineWelcome').classList.remove('hidden'); $('home').classList.add('hidden'); $('play').classList.add('hidden'); $('host').classList.add('hidden'); }
 function showExisting(){ $('onlineWelcome').classList.add('hidden'); }
+function showRoute(){ showExisting(); route(); }
 function listenRoom(){
   if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers();
   stopCalled=onValue(ref(db,`rooms/${roomCode}/called`),snap=>{
@@ -293,10 +334,10 @@ async function createRoom(){
     if(exists) throw new Error('Could not generate a room code. Try again.');
     await set(ref(db,`rooms/${code}/hostUid`),uid);
     await set(ref(db,`rooms/${code}/called`),[]);
-    role='host'; roomCode=code; called=[]; saveCalled();
+    role='host'; roomCode=code; called=[]; saveCalled(); saveSession();
     $('hostRoomInfo').textContent=`ROOM CODE: ${code} • Share this code with your players`;
     $('hostRoomInfo').classList.remove('hidden');
-    listenRoom(); showExisting(); location.hash='host'; status('Host room created. Share the room code with players.');
+    listenRoom(); showExisting(); location.hash='host'; showRoute(); status('Host room created. Share the room code with players.');
   }catch(e){ status('Could not create room: '+e.message); }
 }
 async function joinRoom(){
@@ -310,6 +351,7 @@ async function joinRoom(){
     if(!hostSnap.exists()){status('Room not found. Check the code with your host.');return;}
     roomCode=code; role='player'; playerCardId=0;
     await set(ref(db,`rooms/${code}/players/${uid}`),{name:name.slice(0,20),cardId:0,marks:{}});
+    saveSession();
     if($('playerLive')) $('playerLive').classList.remove('hidden');
     listenRoom();
     if(stopPlayer) stopPlayer();
@@ -321,15 +363,7 @@ async function joinRoom(){
         if(remoteMarks.length===25){ marked=remoteMarks; render(); }
       }
     });
-    // Explicitly show the card picker after joining.
-    // The hash is usually already empty on the lobby, so assigning ''
-    // does not fire hashchange; route() alone would leave every screen hidden.
-    showExisting();
-    play.classList.add('hidden');
-    hostEl.classList.add('hidden');
-    home.classList.remove('hidden');
-    buildHome();
-    window.scrollTo(0,0);
+    showExisting(); location.hash=''; showRoute();
     status(`Joined room ${code}. Choose your Bingo card.`);
   }catch(e){status('Could not join room: '+e.message);}
 }
@@ -338,13 +372,13 @@ $('joinRoom').addEventListener('click',joinRoom);
 $('offlinePlay').addEventListener('click',()=>{
   if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopPlayer) stopPlayer();
   stopCalled=stopPlayers=stopPlayer=null;
-  role=null;roomCode=null;uid=null;playerCardId=0;
-  showExisting();location.hash='';status('Offline mode.');
+  role=null;roomCode=null;uid=null;playerCardId=0; clearSession();
+  showExisting();location.hash='';showRoute();status('Offline mode.');
 });
 // When a player selects a card, register that card in their room profile.
 $('pick').addEventListener('click',async e=>{
   if(role!=='player'||!roomCode||!e.target.matches('button.pk')) return;
-  const id=Number(e.target.textContent); playerCardId=id;
+  const id=Number(e.target.textContent); playerCardId=id; saveSession();
   try{
     await set(ref(db,`rooms/${roomCode}/players/${uid}`),{
       name:$('playerNameInput').value.trim().slice(0,20) || 'Player',
@@ -361,8 +395,17 @@ const originalCall=window.callNum;
 window.callNum=function(n){ const ok=originalCall(n); if(ok&&role==='host'&&roomCode){ set(ref(db,`rooms/${roomCode}/called`),called).catch(e=>status('Draw sync failed: '+e.message)); } return ok; };
 $('undo').addEventListener('click',()=>{if(role==='host'&&roomCode)set(ref(db,`rooms/${roomCode}/called`),called).catch(e=>status(e.message));});
 $('hreset').addEventListener('click',()=>{if(role==='host'&&roomCode&&called.length===0)set(ref(db,`rooms/${roomCode}/called`),[]).catch(e=>status(e.message));});
-// Start on the online lobby; offline mode remains available.
-showOnline();
+// Start in the requested screen when a route is present; otherwise show the online lobby.
+// This avoids the Firebase module hiding a screen rendered by the main script.
+(async()=>{
+  try{
+    const restored=await restoreSession();
+    if(restored){
+      if(role==='host'){ location.hash='host'; showRoute(); status(`Host room ${roomCode} restored. You can continue the game.`); }
+      else { showExisting(); if(playerCardId>=1 && playerCardId<=TOTAL){ location.hash='card-'+playerCardId; showRoute(); } else { location.hash=''; showRoute(); } status(`Reconnected to room ${roomCode}. Choose or continue your card.`); }
+    }else if(location.hash){ showRoute(); } else { showOnline(); }
+  }catch(e){ showOnline(); status('Could not restore the previous game: '+e.message); }
+})();
 </script>
 
 </body>
