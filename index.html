@@ -378,22 +378,40 @@ window.addEventListener('galaxy-leave-player-room', async()=>{
     return;
   }
   const leavingCode=roomCode;
+  const leaveButton=$('playerLobbyBtn');
+  if(leaveButton){ leaveButton.disabled=true; leaveButton.textContent='Leaving room…'; }
   try{
-    const leavingPlayerSnap=await get(ref(db,`rooms/${leavingCode}/players/${uid}`));
-    const leavingCard=Number(leavingPlayerSnap.val()?.cardId||0);
+    // Remove the player's room record first. This is the essential leave operation.
+    const playerRef=ref(db,`rooms/${leavingCode}/players/${uid}`);
+    const leavingPlayerSnap=await get(playerRef);
+    const leavingCard=Number(leavingPlayerSnap.val()?.cardId||playerCardId||0);
+    await remove(playerRef);
+
+    // Release the card claim separately. A stale claim must not keep the player
+    // trapped in the room after their player record has been successfully removed.
+    let claimReleased=true;
     if(leavingCard>=1 && leavingCard<=60){
-      await runTransaction(ref(db,`rooms/${leavingCode}/cardClaims/${leavingCard}`),current=>current===uid?null:current);
+      try{
+        const claimRef=ref(db,`rooms/${leavingCode}/cardClaims/${leavingCard}`);
+        const claimSnap=await get(claimRef);
+        if(claimSnap.val()===uid) await remove(claimRef);
+      }catch(claimError){
+        claimReleased=false;
+      }
     }
-    await remove(ref(db,`rooms/${leavingCode}/players/${uid}`));
     stopRoomListeners();
     clearSession();
     role=null; roomCode=null; playerCardId=0;
     location.hash='';
     showOnline();
-    status(`You have left room ${leavingCode}.`);
+    status(claimReleased
+      ? `You have left room ${leavingCode}.`
+      : `You left room ${leavingCode}. Your card reservation may need host cleanup.`);
     window.scrollTo(0,0);
   }catch(e){
-    status('Could not leave room: '+e.message);
+    status('Could not leave room. Firebase denied removing your player record: '+e.message+' Check the players/$playerUid write rule.');
+  }finally{
+    if(leaveButton){ leaveButton.disabled=false; leaveButton.textContent='↩ Leave Room'; }
   }
 });
 window.addEventListener('galaxy-return-player-lobby',()=>{
