@@ -361,7 +361,7 @@ function saveSession(){
   if(!role || !roomCode || !uid) return;
   try{ localStorage.setItem(SESSION_KEY, JSON.stringify({role, roomCode, uid, playerCardId})); }catch(e){}
 }
-function clearSession(){ try{ localStorage.removeItem(SESSION_KEY); }catch(e){} }
+function clearSession(){ try{ localStorage.removeItem(SESSION_KEY); }catch(e){} window.galaxyOnlineRole=null; window.galaxyCalledNumbers=[]; }
 async function restoreSession(){
   let saved;
   try{ saved=JSON.parse(localStorage.getItem(SESSION_KEY)||'null'); }catch(e){ saved=null; }
@@ -631,7 +631,7 @@ async function createRoom(){
     await set(ref(db,`rooms/${code}/called`),[]);
     await set(ref(db,`rooms/${code}/resetVersion`),0);
     await set(ref(db,`rooms/${code}/roomClosed`),false);
-    role='host'; window.galaxyOnlineRole='host'; roomCode=code; called=[]; saveCalled(); saveSession();
+    role='host'; window.galaxyOnlineRole='host'; window.galaxyCalledNumbers=[]; roomCode=code; called=[]; saveCalled(); saveSession();
     $('hostRoomInfo').textContent=`ROOM CODE: ${code} • Share this code with your players`;
     $('hostRoomInfo').classList.remove('hidden');
     listenRoom(); showExisting(); location.hash='host'; showRoute(); status('Host room created. Share the room code with players.');
@@ -648,7 +648,7 @@ async function joinRoom(){
     if(!hostSnap.exists()){status('Room not found. Check the code with your host.');return;}
     const closedSnap=await get(ref(db,`rooms/${code}/roomClosed`));
     if(closedSnap.val()===true){status('This room has been closed by the host. Ask the host to create a new room.');return;}
-    roomCode=code; role='player'; playerCardId=0; previousRemoteResetVersion=null;
+    roomCode=code; role='player'; window.galaxyOnlineRole='player'; window.galaxyCalledNumbers=[]; playerCardId=0; previousRemoteResetVersion=null;
     if($('playerNotice')) $('playerNotice').classList.add('hidden');
     await set(ref(db,`rooms/${code}/players/${uid}`),{name:name.slice(0,20),cardId:0,marks:{}});
     saveSession();
