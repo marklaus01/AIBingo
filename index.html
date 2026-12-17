@@ -66,11 +66,24 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
 .mg i.m{background:linear-gradient(135deg,#0e7490,#a21caf);color:#fff}
 .mg i.w{background:var(--win);color:#04200d}
 .hidden{display:none}
+#onlineWelcome{border:1px solid #5b3fa8;border-radius:16px;padding:14px;background:rgba(16,20,46,.88);margin:10px 0}
+#onlineWelcome .man{flex-wrap:wrap}#onlineWelcome input{width:100%;min-height:44px}
+#onlineStatus{min-height:18px;word-break:break-word}
+
 </style>
 </head>
 <body>
 <div class="card">
-  <div id="home">
+  <div id="onlineWelcome">
+    <div class="top"><div class="ed">✦ COSMIC EDITION ✦</div><h1>BINGO</h1><div class="rule">ONLINE MULTIPLAYER • BLACKOUT</div></div>
+    <p class="hint">Play together from anywhere</p>
+    <button class="btn blue" id="createRoom" type="button" style="width:100%;margin:8px 0">🎤 Create Host Room</button>
+    <div class="man"><input id="roomCodeInput" maxlength="6" placeholder="ROOM CODE" autocomplete="off"><input id="playerNameInput" maxlength="20" placeholder="Your name" autocomplete="nickname"></div>
+    <button class="btn blue" id="joinRoom" type="button" style="width:100%">Join Game</button>
+    <button class="btn red" id="offlinePlay" type="button" style="width:100%;margin-top:10px">Play Offline</button>
+    <p id="onlineStatus" class="legend" aria-live="polite">Connect to a room to play online.</p>
+  </div>
+  <div id="home" class="hidden">
     <div class="top"><div class="ed">✦ COSMIC EDITION ✦</div><h1>BINGO</h1><div class="rule">BLACKOUT • MARK ALL 25 NUMBERS TO WIN</div></div>
     <p class="hint">Tap your card number</p>
     <div class="pick" id="pick"></div>
@@ -93,7 +106,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
   <div id="host" class="hidden">
     <div class="nav"><button class="btn blue" id="hback" type="button">☰ All cards</button></div>
     <div class="top"><div class="ed">✦ COSMIC EDITION ✦</div><h1 style="font-size:30px;letter-spacing:6px">HOST</h1><div class="rule">BLACKOUT • FIRST CARD WITH ALL 25 NUMBERS WINS</div></div>
-    <div class="ball"><span class="l" id="bl"></span><span class="n" id="bn">—</span></div>
+    <div id="hostRoomInfo" class="banner near hidden"></div><div id="hostPlayers" class="legend"></div><div class="ball"><span class="l" id="bl"></span><span class="n" id="bn">—</span></div>
     <div class="cnt" id="hc"></div>
     <div class="recent" id="rc"></div>
     <div class="hrow">
@@ -226,5 +239,105 @@ document.getElementById("hreset").addEventListener("click",function(){
 window.addEventListener("hashchange",route);
 route();
 </script>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getDatabase, ref, get, set, onValue } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCDsJeY8xo2zz4fR5xfdEDQD1NlWAkTO0w",
+  authDomain: "galaxy-bingo.firebaseapp.com",
+  databaseURL: "https://galaxy-bingo-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "galaxy-bingo",
+  storageBucket: "galaxy-bingo.firebasestorage.app",
+  messagingSenderId: "1082386302708",
+  appId: "1:1082386302708:web:b2c7b2d88fb9c7696400a1",
+  measurementId: "G-J7QEP8FFDQ"
+};
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const auth = getAuth(app);
+let role = null, roomCode = null, uid = null, playerCardId = 0;
+let stopCalled = null, stopPlayers = null, stopPlayer = null;
+const $ = id => document.getElementById(id);
+const status = msg => { $('onlineStatus').textContent = msg; };
+const codeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function makeCode(){ let out=''; for(let i=0;i<6;i++) out += codeChars[Math.floor(Math.random()*codeChars.length)]; return out; }
+async function ensureAuth(){ if(!auth.currentUser) await signInAnonymously(auth); uid=auth.currentUser.uid; }
+function showOnline(){ $('onlineWelcome').classList.remove('hidden'); $('home').classList.add('hidden'); $('play').classList.add('hidden'); $('host').classList.add('hidden'); }
+function showExisting(){ $('onlineWelcome').classList.add('hidden'); }
+function listenRoom(){
+  if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers();
+  stopCalled=onValue(ref(db,`rooms/${roomCode}/called`),snap=>{
+    const value=snap.val();
+    if(Array.isArray(value)){ called=value.filter(n=>Number.isInteger(n)&&n>=1&&n<=75); saveCalled(); if(location.hash==='#host') renderHost(); }
+    const last=called.length?called[called.length-1]:0;
+    if($('playerLive')) { $('playerLive').classList.toggle('hidden',!roomCode||role!=='player'); $('playerLive').textContent=last?`HOST CALLED: ${letterOf(last)}-${last} • ${called.length}/75 numbers called`:`Waiting for the host to draw the first number…`; }
+  });
+  stopPlayers=onValue(ref(db,`rooms/${roomCode}/players`),snap=>{
+    const players=snap.val()||{};
+    const entries=Object.values(players);
+    if($('hostPlayers')) $('hostPlayers').textContent=role==='host'?`PLAYERS (${entries.length}): `+entries.map(p=>p.name||'Player').join(' • '):'';
+  });
+}
+async function createRoom(){
+  try{
+    status('Connecting to Firebase…'); await ensureAuth();
+    let code, exists=true;
+    for(let i=0;i<8&&exists;i++){ code=makeCode(); const s=await get(ref(db,`rooms/${code}/hostUid`)); exists=s.exists(); }
+    if(exists) throw new Error('Could not generate a room code. Try again.');
+    await set(ref(db,`rooms/${code}/hostUid`),uid);
+    await set(ref(db,`rooms/${code}/called`),[]);
+    role='host'; roomCode=code; called=[]; saveCalled();
+    $('hostRoomInfo').textContent=`ROOM CODE: ${code} • Share this code with your players`;
+    $('hostRoomInfo').classList.remove('hidden');
+    listenRoom(); showExisting(); location.hash='host'; status('Host room created. Share the room code with players.');
+  }catch(e){ status('Could not create room: '+e.message); }
+}
+async function joinRoom(){
+  try{
+    const code=$('roomCodeInput').value.trim().toUpperCase();
+    const name=$('playerNameInput').value.trim();
+    if(!/^[A-Z0-9]{6}$/.test(code)){status('Enter the 6-character room code.');return;}
+    if(!name){status('Enter your player name.');return;}
+    status('Joining room…'); await ensureAuth();
+    const hostSnap=await get(ref(db,`rooms/${code}/hostUid`));
+    if(!hostSnap.exists()){status('Room not found. Check the code with your host.');return;}
+    roomCode=code; role='player'; playerCardId=0;
+    await set(ref(db,`rooms/${code}/players/${uid}`),{name:name.slice(0,20),cardId:0,marks:{}});
+    $('playerLive').classList.remove('hidden');
+    listenRoom();
+    if(stopPlayer) stopPlayer();
+    stopPlayer=onValue(ref(db,`rooms/${code}/players/${uid}`),snap=>{
+      const p=snap.val();
+      if(p && p.cardId && p.cardId!==playerCardId){ playerCardId=p.cardId; }
+      if(p && p.cardId && typeof marked!=='undefined' && cur===p.cardId && Array.isArray(p.marks)) { marked=p.marks; render(); }
+    });
+    showExisting(); location.hash='';
+    status(`Joined room ${code}. Choose your Bingo card.`);
+  }catch(e){status('Could not join room: '+e.message);}
+}
+$('createRoom').addEventListener('click',createRoom);
+$('joinRoom').addEventListener('click',joinRoom);
+$('offlinePlay').addEventListener('click',()=>{role=null;roomCode=null;showExisting();location.hash='';status('Offline mode.');});
+// When a player selects a card, register that card in their room profile.
+$('pick').addEventListener('click',async e=>{
+  if(role!=='player'||!roomCode||!e.target.matches('button.pk')) return;
+  const id=Number(e.target.textContent); playerCardId=id;
+  try{ await set(ref(db,`rooms/${roomCode}/players/${uid}/cardId`),id); }catch(err){status('Could not select card: '+err.message);}
+},true);
+// Persist a player's own manual marks, never the host's called-number state.
+const originalSave=window.save;
+window.save=function(n,m){ originalSave(n,m); if(role==='player'&&roomCode&&uid&&n===playerCardId){ set(ref(db,`rooms/${roomCode}/players/${uid}/marks`),m).catch(e=>status('Mark sync failed: '+e.message)); } };
+// Host drawing is written to the shared room after the existing local validation.
+const originalCall=window.callNum;
+window.callNum=function(n){ const ok=originalCall(n); if(ok&&role==='host'&&roomCode){ set(ref(db,`rooms/${roomCode}/called`),called).catch(e=>status('Draw sync failed: '+e.message)); } return ok; };
+$('undo').addEventListener('click',()=>{if(role==='host'&&roomCode)set(ref(db,`rooms/${roomCode}/called`),called).catch(e=>status(e.message));});
+$('hreset').addEventListener('click',()=>{if(role==='host'&&roomCode&&called.length===0)set(ref(db,`rooms/${roomCode}/called`),[]).catch(e=>status(e.message));});
+// Start on the online lobby; offline mode remains available.
+showOnline();
+</script>
+
 </body>
 </html>
