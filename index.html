@@ -379,6 +379,11 @@ window.addEventListener('galaxy-leave-player-room', async()=>{
   }
   const leavingCode=roomCode;
   try{
+    const leavingPlayerSnap=await get(ref(db,`rooms/${leavingCode}/players/${uid}`));
+    const leavingCard=Number(leavingPlayerSnap.val()?.cardId||0);
+    if(leavingCard>=1 && leavingCard<=60){
+      await runTransaction(ref(db,`rooms/${leavingCode}/cardClaims/${leavingCard}`),current=>current===uid?null:current);
+    }
     await remove(ref(db,`rooms/${leavingCode}/players/${uid}`));
     stopRoomListeners();
     clearSession();
@@ -587,17 +592,35 @@ $('pick').addEventListener('click',async e=>{
   if(!Number.isInteger(id) || id<1 || id>TOTAL){ status('Invalid card selection. Please choose a card from 1 to 60.'); return; }
   button.disabled=true;
   status(`Saving Card ${id}…`);
+  let claimedNewCard=false;
+  const previousCard=Number(playerCardId||0);
   try{
+    // Atomically reserve this card. Only one UID can own a card in this room.
+    const claimResult=await runTransaction(ref(db,`rooms/${roomCode}/cardClaims/${id}`),current=>{
+      if(current===null || current===uid) return uid;
+      return; // abort: another player owns this card
+    });
+    if(!claimResult.committed || claimResult.snapshot.val()!==uid){
+      throw new Error(`Card ${id} is already taken. Please choose another card.`);
+    }
+    claimedNewCard=true;
     await set(ref(db,`rooms/${roomCode}/players/${uid}`),{
       name:$('playerNameInput').value.trim().slice(0,20) || 'Player',
       cardId:id,
       marks:load(id)
     });
+    // Release the old card only after the new assignment is safely saved.
+    if(previousCard>=1 && previousCard<=60 && previousCard!==id){
+      await runTransaction(ref(db,`rooms/${roomCode}/cardClaims/${previousCard}`),current=>current===uid?null:current);
+    }
     playerCardId=id;
     saveSession();
     location.hash='card-'+id;
     status(`Card ${id} selected. Good luck!`);
   }catch(err){
+    if(claimedNewCard && previousCard!==id){
+      await runTransaction(ref(db,`rooms/${roomCode}/cardClaims/${id}`),current=>current===uid?null:current).catch(()=>{});
+    }
     status('Could not select Card '+id+': '+err.message);
   }finally{ button.disabled=false; window.__galaxyOnlinePlayerSelecting=false; }
 },true);
