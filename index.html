@@ -87,6 +87,9 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
 #blackoutBroadcast{position:sticky;top:8px;z-index:99999;margin:10px 0;padding:16px 12px;border:2px solid #86efac;border-radius:15px;background:linear-gradient(135deg,#14532d,#166534,#064e3b);color:#f0fdf4;text-align:center;font-weight:900;font-size:16px;line-height:1.45;box-shadow:0 0 24px rgba(34,197,94,.75);animation:blackoutPulse 1.2s ease-in-out infinite alternate}@keyframes blackoutPulse{from{transform:scale(1)}to{transform:scale(1.015)}}
 #blackoutBroadcast.hidden{display:none}
 
+
+/* Online players cannot switch cards from the active Bingo card screen. */
+#play.online-player .nav { display:none !important; }
 </style>
 </head>
 <body>
@@ -122,6 +125,11 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
       <div class="row"><span>Full 25-Number Grid</span><b id="cn"></b></div></div>
     <div id="playerNotice" class="hidden" role="alert" aria-live="assertive">⚠️ THE HOST HAS RESET THE GAME. Please get ready for a new round.</div>
     <div id="playerLive" class="player-callout hidden waiting" aria-live="polite" role="status"><div class="pc-label">✦ Latest Number Called ✦</div><div class="pc-ball"><span class="pc-letter" id="playerLiveLetter">READY</span><strong class="pc-number" id="playerLiveNumber">—</strong></div><div class="pc-count" id="playerLiveCount">Waiting for the host to draw…</div></div>
+    <section id="playerDrawHistory" class="recent" aria-live="polite" style="margin:12px 0;padding:12px;border:1px solid #6652b8;border-radius:12px;background:rgba(10,18,48,.72)">
+      <div style="font-weight:900;margin-bottom:7px">✦ PREVIOUS DRAWS ✦</div>
+      <div id="playerDrawHistoryNumbers">No previous draws yet.</div>
+      <div id="playerDrawHistoryCount" style="margin-top:6px;font-size:13px;opacity:.85">0 / 75 numbers called</div>
+    </section>
     <div class="grid" id="grid"></div>
     <div class="bar"><div id="msg"></div><button class="btn red" id="reset" type="button" style="font-size:16px;padding:12px 22px">Reset</button></div>
     <div class="foot">✧ ✦ ★ ✦ ✧</div>
@@ -204,6 +212,7 @@ function render(){
 function route(){
   var m=/^#card-(\d+)$/.exec(location.hash),n=m?parseInt(m[1],10):0;
   home.classList.add("hidden");play.classList.add("hidden");hostEl.classList.add("hidden");
+  play.classList.toggle("online-player", window.galaxyOnlineRole === "player");
   if(location.hash==="#host"){hostEl.classList.remove("hidden");renderHost();window.scrollTo(0,0)}
   else if(n>=1&&n<=TOTAL){play.classList.remove("hidden");buildCard(n);window.scrollTo(0,0)}
   else{home.classList.remove("hidden");buildHome()}
@@ -542,6 +551,15 @@ function updateBlackoutBroadcast(players){
     el.removeAttribute('aria-label');
   }
 }
+function updatePlayerDrawHistory(numbers){
+  const historyEl=$('playerDrawHistoryNumbers');
+  const countEl=$('playerDrawHistoryCount');
+  if(!historyEl || !countEl) return;
+  const list=Array.isArray(numbers)?numbers:[];
+  const previous=list.slice(0,-1).reverse();
+  historyEl.textContent=previous.length?previous.map(n=>`${'BINGO'.charAt(Math.floor((n-1)/15))}-${n}`).join('  •  '):'No previous draws yet.';
+  countEl.textContent=`${list.length} / 75 numbers called`;
+}
 function listenRoom(){
   if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopReset) stopReset(); if(stopRoomClosed) stopRoomClosed();
   previousRemoteResetVersion = null;
@@ -558,6 +576,7 @@ function listenRoom(){
       called=nextCalled; saveCalled(); if(location.hash==='#host') renderHost();
     }
     window.galaxyCalledNumbers=called.slice();
+      updatePlayerDrawHistory(called);
     const last=called.length?called[called.length-1]:0;
     if($('playerLive')) {
       $('playerLive').classList.toggle('hidden',!roomCode||role!=='player');
