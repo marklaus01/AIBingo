@@ -256,7 +256,13 @@ function renderHost(){
 function callNum(n){if(n>=1&&n<=75&&called.indexOf(n)<0){called.push(n);saveCalled();renderHost();window.dispatchEvent(new CustomEvent("galaxy-host-called",{detail:{called:called.slice()}}));return true}return false}
 document.getElementById("hostBtn").addEventListener("click",function(){location.hash="host"});
 
-document.getElementById("back").addEventListener("click",function(){location.hash=""});
+document.getElementById("back").addEventListener("click",function(){
+  if(window.galaxyOnlineRole==="player"){
+    window.dispatchEvent(new CustomEvent("galaxy-open-online-card-picker"));
+    return;
+  }
+  location.hash="";
+});
 document.getElementById("playerLobbyBtn").addEventListener("click",function(){
   if(!confirm("Leave this Bingo room? Your player entry will be removed from the room.")) return;
   window.dispatchEvent(new CustomEvent("galaxy-leave-player-room"));
@@ -426,6 +432,15 @@ window.addEventListener('galaxy-leave-player-room', async()=>{
     if(leaveButton){ leaveButton.disabled=false; leaveButton.textContent='↩ Leave Room'; }
   }
 });
+window.addEventListener('galaxy-open-online-card-picker',()=>{
+  if(role!=='player' || !roomCode){
+    status('Your online room session is not active. Please join the room again.');
+    showOnline();
+    return;
+  }
+  showPlayerCardPicker();
+  status(`Room ${roomCode} • Choose a card. Cards already claimed by other players cannot be selected.`);
+});
 window.addEventListener('galaxy-return-player-lobby',()=>{
   history.replaceState(null,'',location.pathname+location.search);
   $('home').classList.remove('hidden');
@@ -442,11 +457,12 @@ async function ensureAuth(){ if(!auth.currentUser) await signInAnonymously(auth)
 function showOnline(){ $('onlineWelcome').classList.remove('hidden'); $('offlinePicker').classList.add('hidden'); $('home').classList.remove('hidden'); $('play').classList.add('hidden'); $('host').classList.add('hidden'); }
 function showExisting(){ $('onlineWelcome').classList.add('hidden'); }
 function showRoute(){ showExisting(); route(); }
-function showPlayerCardPicker(){
-  // Online players use the same 60-card grid, but it must be clearly labeled as online.
+function showPlayerCardPicker(fromHistory=false){
+  // Keep a real in-app history step so Android Back returns card -> picker -> lobby.
+  if(location.hash) history.replaceState({gbView:'picker'},'',location.pathname+location.search);
+  else if(!fromHistory && (!history.state || history.state.gbView!=='picker')) history.pushState({gbView:'picker'},'',location.pathname+location.search);
   $('pickerHint').textContent='Choose a Bingo card for this room';
   $('offlinePicker').setAttribute('aria-label','Online Bingo card selection');
-  if(location.hash) history.replaceState(null,'',location.pathname+location.search);
   $('home').classList.remove('hidden');
   $('play').classList.add('hidden');
   $('host').classList.add('hidden');
@@ -454,6 +470,30 @@ function showPlayerCardPicker(){
   $('offlinePicker').classList.remove('hidden');
   window.scrollTo(0,0);
 }
+// Android system Back button and browser swipe-back are handled as app navigation.
+window.addEventListener('popstate',()=>{
+  if(role==='player' && roomCode){
+    if(location.hash && /^#card-\d+$/.test(location.hash)){
+      showPlayerCardPicker(true);
+      return;
+    }
+    if(history.state && history.state.gbView==='picker'){
+      showPlayerCardPicker(true);
+      return;
+    }
+    showOnline();
+    status(`Back to Online Lobby. Room ${roomCode} remains active; use Leave Room to disconnect.`);
+    return;
+  }
+  if(role==='host' && roomCode){
+    if(!confirm('Return to the main menu? Your host room will remain active.')){
+      history.pushState({gbView:'host'},'',location.pathname+location.search+'#host');
+      return;
+    }
+    showOnline();
+    status(`Back to main menu. Host room ${roomCode} remains active.`);
+  }
+});
 function stopRoomListeners(){
   if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopReset) stopReset();
   if(stopRoomClosed) stopRoomClosed(); if(stopPlayer) stopPlayer();
@@ -650,7 +690,8 @@ $('pick').addEventListener('click',async e=>{
     }
     playerCardId=id;
     saveSession();
-    location.hash='card-'+id;
+    history.pushState({gbView:'player-card',cardId:id},'',location.pathname+location.search+'#card-'+id);
+    route();
     status(`Card ${id} selected. Good luck!`);
   }catch(err){
     if(claimedNewCard && previousCard!==id){
