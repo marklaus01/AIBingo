@@ -98,6 +98,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
     </div>
     <div class="top"><div class="ed">✦ COSMIC EDITION ✦</div><h1>BINGO</h1><div class="rule">BLACKOUT • MARK ALL 25 NUMBERS TO WIN</div>
       <div class="row"><span>Full 25-Number Grid</span><b id="cn"></b></div></div>
+    <div id="playerLive" class="banner near hidden" aria-live="polite">Waiting for the host to draw the first number…</div>
     <div class="grid" id="grid"></div>
     <div class="bar"><div id="msg"></div><button class="btn red" id="reset" type="button" style="font-size:16px;padding:12px 22px">Reset</button></div>
     <div class="foot">✧ ✦ ★ ✦ ✧</div>
@@ -273,7 +274,10 @@ function listenRoom(){
     const value=snap.val();
     if(Array.isArray(value)){ called=value.filter(n=>Number.isInteger(n)&&n>=1&&n<=75); saveCalled(); if(location.hash==='#host') renderHost(); }
     const last=called.length?called[called.length-1]:0;
-    if($('playerLive')) { $('playerLive').classList.toggle('hidden',!roomCode||role!=='player'); $('playerLive').textContent=last?`HOST CALLED: ${letterOf(last)}-${last} • ${called.length}/75 numbers called`:`Waiting for the host to draw the first number…`; }
+    if($('playerLive')) {
+      $('playerLive').classList.toggle('hidden',!roomCode||role!=='player');
+      $('playerLive').textContent=last?`HOST CALLED: ${letterOf(last)}-${last} • ${called.length}/75 numbers called`:`Waiting for the host to draw the first number…`;
+    }
   });
   stopPlayers=onValue(ref(db,`rooms/${roomCode}/players`),snap=>{
     const players=snap.val()||{};
@@ -306,13 +310,16 @@ async function joinRoom(){
     if(!hostSnap.exists()){status('Room not found. Check the code with your host.');return;}
     roomCode=code; role='player'; playerCardId=0;
     await set(ref(db,`rooms/${code}/players/${uid}`),{name:name.slice(0,20),cardId:0,marks:{}});
-    $('playerLive').classList.remove('hidden');
+    if($('playerLive')) $('playerLive').classList.remove('hidden');
     listenRoom();
     if(stopPlayer) stopPlayer();
     stopPlayer=onValue(ref(db,`rooms/${code}/players/${uid}`),snap=>{
       const p=snap.val();
       if(p && p.cardId && p.cardId!==playerCardId){ playerCardId=p.cardId; }
-      if(p && p.cardId && typeof marked!=='undefined' && cur===p.cardId && Array.isArray(p.marks)) { marked=p.marks; render(); }
+      if(p && p.cardId && typeof marked!=='undefined' && cur===p.cardId && p.marks) {
+        const remoteMarks = Array.isArray(p.marks) ? p.marks : Object.keys(p.marks).sort((a,b)=>Number(a)-Number(b)).map(k=>!!p.marks[k]);
+        if(remoteMarks.length===25){ marked=remoteMarks; render(); }
+      }
     });
     showExisting(); location.hash='';
     status(`Joined room ${code}. Choose your Bingo card.`);
@@ -320,12 +327,23 @@ async function joinRoom(){
 }
 $('createRoom').addEventListener('click',createRoom);
 $('joinRoom').addEventListener('click',joinRoom);
-$('offlinePlay').addEventListener('click',()=>{role=null;roomCode=null;showExisting();location.hash='';status('Offline mode.');});
+$('offlinePlay').addEventListener('click',()=>{
+  if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopPlayer) stopPlayer();
+  stopCalled=stopPlayers=stopPlayer=null;
+  role=null;roomCode=null;uid=null;playerCardId=0;
+  showExisting();location.hash='';status('Offline mode.');
+});
 // When a player selects a card, register that card in their room profile.
 $('pick').addEventListener('click',async e=>{
   if(role!=='player'||!roomCode||!e.target.matches('button.pk')) return;
   const id=Number(e.target.textContent); playerCardId=id;
-  try{ await set(ref(db,`rooms/${roomCode}/players/${uid}/cardId`),id); }catch(err){status('Could not select card: '+err.message);}
+  try{
+    await set(ref(db,`rooms/${roomCode}/players/${uid}`),{
+      name:$('playerNameInput').value.trim().slice(0,20) || 'Player',
+      cardId:id,
+      marks:load(id)
+    });
+  }catch(err){status('Could not select card: '+err.message);}
 },true);
 // Persist a player's own manual marks, never the host's called-number state.
 const originalSave=window.save;
