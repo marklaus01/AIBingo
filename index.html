@@ -360,6 +360,16 @@ async function ensureAuth(){ if(!auth.currentUser) await signInAnonymously(auth)
 function showOnline(){ $('onlineWelcome').classList.remove('hidden'); $('offlinePicker').classList.add('hidden'); $('home').classList.remove('hidden'); $('play').classList.add('hidden'); $('host').classList.add('hidden'); }
 function showExisting(){ $('onlineWelcome').classList.add('hidden'); }
 function showRoute(){ showExisting(); route(); }
+function showPlayerCardPicker(){
+  // After joining, show the 60-card picker instead of hiding both the lobby and the picker.
+  if(location.hash) history.replaceState(null,'',location.pathname+location.search);
+  $('home').classList.remove('hidden');
+  $('play').classList.add('hidden');
+  $('host').classList.add('hidden');
+  $('onlineWelcome').classList.add('hidden');
+  $('offlinePicker').classList.remove('hidden');
+  window.scrollTo(0,0);
+}
 function stopRoomListeners(){
   if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopReset) stopReset();
   if(stopRoomClosed) stopRoomClosed(); if(stopPlayer) stopPlayer();
@@ -460,7 +470,7 @@ async function joinRoom(){
         if(remoteMarks.length===25){ marked=remoteMarks; render(); }
       }
     });
-    showExisting(); location.hash=''; showRoute();
+    showPlayerCardPicker();
     status(`Joined room ${code}. Choose your Bingo card.`);
   }catch(e){status('Could not join room: '+e.message);}
 }
@@ -518,7 +528,7 @@ window.addEventListener('galaxy-host-reset-confirmed',async()=>{
     const restored=await restoreSession();
     if(restored){
       if(role==='host'){ location.hash='host'; showRoute(); status(`Host room ${roomCode} restored. You can continue the game.`); }
-      else { showExisting(); if(playerCardId>=1 && playerCardId<=TOTAL){ location.hash='card-'+playerCardId; showRoute(); } else { location.hash=''; showRoute(); } status(`Reconnected to room ${roomCode}. Choose or continue your card.`); }
+      else { if(playerCardId>=1 && playerCardId<=TOTAL){ location.hash='card-'+playerCardId; showRoute(); } else { showPlayerCardPicker(); } status(`Reconnected to room ${roomCode}. Choose or continue your card.`); }
     }else if(location.hash){ showRoute(); } else { showOnline(); }
   }catch(e){ showOnline(); status('Could not restore the previous game: '+e.message); }
 })();
