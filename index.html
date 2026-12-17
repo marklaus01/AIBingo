@@ -117,7 +117,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
       <button class="btn blue" id="prev" type="button">◀</button>
       <button class="btn blue" id="next" type="button">▶</button>
     </div>
-    <button class="btn blue" id="playerLobbyBtn" type="button" style="width:100%;margin:-3px 0 12px">← Back to Player Lobby</button>
+    <button class="btn blue" id="playerLobbyBtn" type="button" style="width:100%;margin:-3px 0 12px">← Back to Lobby</button>
     <div class="top"><div class="ed">✦ COSMIC EDITION ✦</div><h1>BINGO</h1><div class="rule">BLACKOUT • MARK ALL 25 NUMBERS TO WIN</div>
       <div class="row"><span>Full 25-Number Grid</span><b id="cn"></b></div></div>
     <div id="playerNotice" class="hidden" role="alert" aria-live="assertive">⚠️ THE HOST HAS RESET THE GAME. Please get ready for a new round.</div>
@@ -241,20 +241,13 @@ function renderHost(){
   document.getElementById("sort").textContent="Sort: "+(sortMode?"most marked first":"card number");
   document.getElementById("hreset").textContent="Reset";resetArm=false;
 }
-function callNum(n){if(n>=1&&n<=75&&called.indexOf(n)<0){called.push(n);saveCalled();renderHost();return true}return false}
+function callNum(n){if(n>=1&&n<=75&&called.indexOf(n)<0){called.push(n);saveCalled();renderHost();window.dispatchEvent(new CustomEvent("galaxy-host-called",{detail:{called:called.slice()}}));return true}return false}
 document.getElementById("hostBtn").addEventListener("click",function(){location.hash="host"});
 
 document.getElementById("back").addEventListener("click",function(){location.hash=""});
 document.getElementById("playerLobbyBtn").addEventListener("click",function(){
-  // Return to the main-menu Online Multiplayer Lobby without leaving the room.
-  history.replaceState(null,'',location.pathname+location.search);
-  $('home').classList.remove('hidden');
-  $('onlineWelcome').classList.remove('hidden');
-  $('offlinePicker').classList.add('hidden');
-  $('play').classList.add('hidden');
-  $('host').classList.add('hidden');
-  status(role==='player'&&roomCode?`Player Lobby • Room ${roomCode} • Your session and selected card are saved.`:'Returned to the main menu.');
-  window.scrollTo(0,0);
+  // Classic script cannot read Firebase module-local variables; delegate the action.
+  window.dispatchEvent(new CustomEvent("galaxy-return-player-lobby"));
 });
 document.getElementById("prev").addEventListener("click",function(){location.hash="card-"+(cur===1?TOTAL:cur-1)});
 document.getElementById("next").addEventListener("click",function(){location.hash="card-"+(cur===TOTAL?1:cur+1)});
@@ -379,6 +372,16 @@ async function restoreSession(){
 }
 const $ = id => document.getElementById(id);
 const status = msg => { $('onlineStatus').textContent = msg; };
+window.addEventListener('galaxy-return-player-lobby',()=>{
+  history.replaceState(null,'',location.pathname+location.search);
+  $('home').classList.remove('hidden');
+  $('onlineWelcome').classList.remove('hidden');
+  $('offlinePicker').classList.add('hidden');
+  $('play').classList.add('hidden');
+  $('host').classList.add('hidden');
+  status(role==='player'&&roomCode?`Back to Lobby • Room ${roomCode} • Your session and selected card are saved.`:'Returned to the main menu.');
+  window.scrollTo(0,0);
+});
 const codeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function makeCode(){ let out=''; for(let i=0;i<6;i++) out += codeChars[Math.floor(Math.random()*codeChars.length)]; return out; }
 async function ensureAuth(){ if(!auth.currentUser) await signInAnonymously(auth); uid=auth.currentUser.uid; }
@@ -571,9 +574,15 @@ $('pick').addEventListener('click',async e=>{
 // Persist a player's own manual marks, never the host's called-number state.
 const originalSave=window.save;
 window.save=function(n,m){ originalSave(n,m); if(role==='player'&&roomCode&&uid&&n===playerCardId){ set(ref(db,`rooms/${roomCode}/players/${uid}/marks`),m).catch(e=>status('Mark sync failed: '+e.message)); } };
-// Host drawing is written to the shared room after the existing local validation.
-const originalCall=window.callNum;
-window.callNum=function(n){ const ok=originalCall(n); if(ok&&role==='host'&&roomCode){ set(ref(db,`rooms/${roomCode}/called`),called).catch(e=>status('Draw sync failed: '+e.message)); } return ok; };
+// Every successful call (random draw OR manual call) is written to Firebase.
+// The event is emitted by the shared callNum function, so both host controls use the same sync path.
+window.addEventListener('galaxy-host-called',async()=>{
+  if(role!=='host'||!roomCode){ status('Draw was not synced: no active host room.'); return; }
+  try{
+    await set(ref(db,`rooms/${roomCode}/called`),called.slice());
+    status(`Number ${called[called.length-1]} called and synced to the room.`);
+  }catch(e){ status('Draw sync failed: '+e.message); }
+});
 $('undo').addEventListener('click',()=>{if(role==='host'&&roomCode)set(ref(db,`rooms/${roomCode}/called`),called).catch(e=>status(e.message));});
 window.addEventListener('galaxy-host-reset-confirmed',async()=>{
   if(role!=='host'||!roomCode) return;
