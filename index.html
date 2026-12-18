@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Galaxy Bingo v43 – Neutral Main Menu</title>
+<title>Galaxy Bingo v44 – Online Only</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{box-sizing:border-box;--ink:#f3e8ff;--soft:#b9a7e6;--line:#7c3aed;--cy:#38bdf8;--mk:#22d3ee;--mk2:#c026d3;--win:#22c55e}
@@ -92,7 +92,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
 #play.online-player .nav,
 #play:has(#playerLive:not(.hidden)) .nav { display:none !important; }
 </style>
-<meta name="application-version" content="v43-neutral-main-menu">
+<meta name="application-version" content="v44-online-only">
 </head>
 <body>
 <div class="card">
@@ -105,7 +105,6 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
       <label for="hostEdition" class="legend" style="display:block;text-align:left;margin:10px 0 5px">Choose edition for your room</label><select id="hostEdition" style="width:100%;padding:12px;border-radius:10px;background:#141838;color:#fff;border:2px solid #5b3fa8;font-weight:700"><option value="cosmic">🌌 Cosmic Edition (60 cards)</option><option value="bikini">🌊 Bikini Bottom Edition (30 cards)</option></select><button class="btn blue" id="createRoom" type="button" style="width:100%;margin:8px 0">🎤 Create Host Room</button>
       <div class="man"><input id="roomCodeInput" maxlength="6" placeholder="ROOM CODE" autocomplete="off"><input id="playerNameInput" maxlength="20" placeholder="Your name" autocomplete="nickname"></div>
       <button class="btn blue" id="joinRoom" type="button" style="width:100%">Join Game</button>
-      <button class="btn red" id="offlinePlay" type="button" style="width:100%;margin-top:10px">Continue Offline</button>
       <p id="onlineStatus" class="legend" aria-live="polite">Connect to a room to play online.</p>
     </section>
     <section id="offlinePicker" class="hidden" aria-label="Offline card selection">
@@ -703,14 +702,7 @@ $('closeRoom').addEventListener('click',async()=>{
   }catch(e){status('Could not close room: '+e.message);}
 });
 $('joinRoom').addEventListener('click',joinRoom);
-$('offlinePlay').addEventListener('click',()=>{
-  $('pickerHint').textContent='Choose a card to play offline';
-  $('offlinePicker').setAttribute('aria-label','Offline card selection');
-  $('onlineWelcome').classList.add('hidden'); $('offlinePicker').classList.remove('hidden');
-  stopRoomListeners();
-  role=null;window.galaxyOnlineRole=null;window.galaxyCalledNumbers=[];roomCode=null;uid=null;playerCardId=0; clearSession();
-  location.hash=''; showOnline(); $('onlineWelcome').classList.add('hidden'); $('offlinePicker').classList.remove('hidden'); showRoute(); status('Offline mode. Choose a card to play.'); window.scrollTo(0,0);
-});
+
 $('offlineBack').addEventListener('click',()=>{ location.hash=''; showOnline(); status('Returned to the main menu.'); window.scrollTo(0,0); });
 // Online card selection: handle the selected edition card set, save the assignment first,
 // then open the selected card. Offline card selection keeps its normal hash navigation.
