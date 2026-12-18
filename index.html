@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Galaxy Bingo v42 – Edition Header Fix</title>
+<title>Galaxy Bingo v43 – Neutral Main Menu</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{box-sizing:border-box;--ink:#f3e8ff;--soft:#b9a7e6;--line:#7c3aed;--cy:#38bdf8;--mk:#22d3ee;--mk2:#c026d3;--win:#22c55e}
@@ -92,13 +92,13 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
 #play.online-player .nav,
 #play:has(#playerLive:not(.hidden)) .nav { display:none !important; }
 </style>
-<meta name="application-version" content="v42-edition-header-fix">
+<meta name="application-version" content="v43-neutral-main-menu">
 </head>
 <body>
 <div class="card">
   <div id="blackoutBroadcast" class="hidden" role="alert" aria-live="assertive"></div>
   <div id="home" class="hidden">
-    <div class="top"><div class="ed" id="homeEditionLabel">✦ COSMIC EDITION ✦</div><h1>BINGO</h1><div class="rule" id="homeRule">BLACKOUT • MARK ALL 25 NUMBERS TO WIN</div></div>
+    <div class="top"><div class="ed" id="homeEditionLabel">✦ GALAXY BINGO ✦</div><h1>BINGO</h1><div class="rule" id="homeRule">CHOOSE AN EDITION WHEN CREATING A ROOM</div></div>
     <section id="onlineWelcome" aria-label="Online multiplayer lobby">
       <div class="rule">✦ ONLINE MULTIPLAYER LOBBY ✦</div>
       <p class="hint">Create a room or join friends playing from anywhere.</p>
@@ -172,8 +172,8 @@ function setEdition(edition){
   TOTAL=CARDS.length;
   var label=activeEdition==="bikini"?"✦ BIKINI BOTTOM EDITION ✦":"✦ COSMIC EDITION ✦";
   var rule=activeEdition==="bikini"?"EQUAL SIGN (=) • COMPLETE ROWS 2 AND 4 TO WIN":"BLACKOUT • MARK ALL 25 NUMBERS TO WIN";
-  ["homeEditionLabel","playEditionLabel","hostEditionLabel"].forEach(id=>{var el=document.getElementById(id);if(el)el.textContent=label});
-  ["homeRule","playRule","hostRule"].forEach(id=>{var el=document.getElementById(id);if(el)el.textContent=rule});
+  ["playEditionLabel","hostEditionLabel"].forEach(id=>{var el=document.getElementById(id);if(el)el.textContent=label});
+  ["playRule","hostRule"].forEach(id=>{var el=document.getElementById(id);if(el)el.textContent=rule});
 }
 var home=document.getElementById("home"),play=document.getElementById("play"),hostEl=document.getElementById("host");
 var pick=document.getElementById("pick"),grid=document.getElementById("grid"),msg=document.getElementById("msg");
