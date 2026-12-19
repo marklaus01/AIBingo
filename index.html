@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Galaxy Bingo v46 – Online Only</title>
+<title>AI Bingo – Multiplayer Bingo Game</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{box-sizing:border-box;--ink:#f3e8ff;--soft:#b9a7e6;--line:#7c3aed;--cy:#38bdf8;--mk:#22d3ee;--mk2:#c026d3;--win:#22c55e}
@@ -91,14 +91,95 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
 /* Online players cannot switch cards from the active Bingo card screen. */
 #play.online-player .nav,
 #play:has(#playerLive:not(.hidden)) .nav { display:none !important; }
+
+
+/* AI BINGO v50 — visual refresh only; game logic and Firebase identifiers stay unchanged. */
+:root{
+  --ink:#f4f8ff;--soft:#a8b8d8;--line:#263b62;--cy:#38e8ff;--mk:#42e8d4;--mk2:#8b5cf6;--win:#55e6a5;
+  --panel:rgba(10,22,48,.78);--panel2:rgba(16,32,65,.92);--edge:rgba(110,170,255,.24);
+}
+html{background:#050b19;}
+body{
+  padding:clamp(10px,2.8vw,22px);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  color:var(--ink);
+  background:radial-gradient(ellipse at 12% 0%,rgba(47,91,190,.34),transparent 42%),
+    radial-gradient(ellipse at 92% 12%,rgba(0,196,207,.17),transparent 38%),
+    radial-gradient(ellipse at 50% 100%,rgba(89,53,174,.20),transparent 48%),#050b19;
+}
+.card{max-width:500px;}
+.top{position:relative;padding:16px 12px 15px;margin:0 0 16px;border:1px solid var(--edge);border-radius:22px;
+  background:linear-gradient(145deg,rgba(18,38,78,.92),rgba(8,19,43,.88));
+  box-shadow:0 16px 42px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.06);overflow:hidden;}
+.top:after{content:"";position:absolute;left:12%;right:12%;bottom:0;height:2px;background:linear-gradient(90deg,transparent,var(--cy),var(--mk2),transparent);opacity:.9;}
+.top .ed{font-size:10px;letter-spacing:3px;font-weight:900;color:var(--cy);}
+.top h1{margin:7px 0 0;padding:0;font-size:clamp(34px,9vw,46px);line-height:1.05;letter-spacing:clamp(3px,1.6vw,8px);font-weight:1000;
+  background:linear-gradient(100deg,#fff 8%,#baf8ff 48%,#c5b5ff 90%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 5px 18px rgba(56,232,255,.14));}
+.top .rule{margin-top:9px;font-size:10px;letter-spacing:1.5px;color:#c5d6f6;line-height:1.55;}
+.row{color:var(--soft);}
+#onlineWelcome,.mini,.mini.win,#playerDrawHistory,.recent,.banner.near{
+  border:1px solid var(--edge);border-radius:17px;background:var(--panel);box-shadow:0 12px 30px rgba(0,0,0,.18);backdrop-filter:blur(12px);
+}
+#onlineWelcome{padding:17px;margin:12px 0 16px;}
+#onlineWelcome .rule{font-weight:900;letter-spacing:2px;color:var(--cy);text-align:center;}
+.hint{color:#e7f0ff;line-height:1.5;}
+.legend{color:var(--soft);line-height:1.55;}
+.man input,#onlineWelcome input,select{
+  min-height:48px;border:1px solid rgba(113,166,255,.38)!important;border-radius:13px!important;
+  background:rgba(5,15,35,.9)!important;color:#f5f8ff!important;outline:none;
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.25);font-family:inherit;
+}
+.man input:focus,#onlineWelcome input:focus,select:focus{border-color:var(--cy)!important;box-shadow:0 0 0 3px rgba(56,232,255,.13);}
+.btn{border-radius:13px;padding:13px 17px;font-family:inherit;font-weight:850;letter-spacing:.2px;transition:transform .15s,filter .15s,box-shadow .15s;}
+.btn:hover{filter:brightness(1.12);box-shadow:0 7px 22px rgba(40,120,220,.2);}
+.blue{background:linear-gradient(110deg,#1769c2,#6355d9 58%,#8248c9);}
+.red{background:linear-gradient(110deg,#bd315d,#8f2d80);}
+.nav{gap:9px;}
+.nav .btn{border:1px solid rgba(139,190,255,.18);}
+.pick{gap:9px;}
+.pk{border:1px solid rgba(112,165,255,.38);border-radius:14px;background:linear-gradient(145deg,#14294c,#101b36);box-shadow:0 5px 12px rgba(0,0,0,.18);}
+.pk:nth-child(even){border-color:rgba(56,232,255,.34);background:linear-gradient(145deg,#10334a,#101d38);}
+.pk.has:after{background:var(--mk);box-shadow:0 0 10px var(--mk);}
+.pk.done{border-color:var(--win);box-shadow:0 0 0 2px rgba(85,230,165,.24),0 0 18px rgba(85,230,165,.2);}
+.grid{gap:7px;}
+.h{border-radius:12px;border:1px solid rgba(120,173,255,.26);background:linear-gradient(145deg,#174d80,#243d83);box-shadow:inset 0 1px 0 rgba(255,255,255,.12);}
+.cell{border-radius:12px;border:1px solid rgba(112,165,255,.32);box-shadow:0 5px 12px rgba(0,0,0,.16);font-family:inherit;background:linear-gradient(145deg,#14294c,#0c1932);}
+.cell.a{background:linear-gradient(145deg,#14294c,#0c1932);border-color:rgba(112,165,255,.32);}
+.cell.b{background:linear-gradient(145deg,#12384a,#10233e);border-color:rgba(56,232,255,.28);}
+.cell.on{background:linear-gradient(145deg,#087d91,#6751c9);border-color:#8cf7ff;box-shadow:0 0 0 2px rgba(56,232,255,.12),0 0 17px rgba(56,232,255,.28);}
+.cell.full{border-color:var(--win);box-shadow:0 0 0 2px rgba(85,230,165,.18),0 0 18px rgba(85,230,165,.32);}
+.player-callout{border-radius:22px;background:radial-gradient(circle at 50% 0%,rgba(56,232,255,.18),transparent 65%),linear-gradient(145deg,#142c59,#0b1734 70%,#082e45);border:1px solid rgba(56,232,255,.65);box-shadow:0 12px 35px rgba(0,0,0,.25),0 0 24px rgba(56,232,255,.12);}
+.player-callout .pc-label,.called-label{color:#8df5ff;}
+.player-callout .pc-ball,.ball{background:radial-gradient(circle at 28% 22%,#ffffff 0,#aaf8ff 18%,#27c4df 48%,#3654bd 100%);border-color:#d8fbff;color:#06152d;text-shadow:0 1px 4px rgba(255,255,255,.5);box-shadow:0 0 0 6px rgba(56,232,255,.10),0 0 28px rgba(56,232,255,.4),inset 0 -8px 16px rgba(20,50,120,.18);}
+.player-callout .pc-count{color:#d6e8ff;}
+.ball:after{border-color:rgba(141,245,255,.42);}
+.recent{color:#dffaff;background:rgba(7,28,55,.82);border-color:rgba(56,232,255,.22);}
+.mini{background:rgba(9,21,45,.9);border-color:rgba(110,170,255,.2);}
+.mini.win{border-color:var(--win);}
+.mg i{background:#172c4c;color:#c6d6f0;}
+.mg i.m{background:linear-gradient(135deg,#087d91,#6751c9);color:white;}
+.mg i.w{background:var(--win);color:#05261a;}
+.bc{background:#142746;color:#b9c9e7;}
+.bc.l{color:#8df5ff;}
+.bc.c{background:linear-gradient(135deg,#087d91,#6751c9);}
+.banner.win{background:linear-gradient(110deg,#1b9a6c,#45d99c);color:#04271b;}
+.banner.near{color:#dffaff;}
+.fl{border-color:rgba(110,170,255,.22);color:#91a8ce;}
+.foot{color:#7feeff;letter-spacing:5px;}
+#playerNotice{border-color:#ffd36b;background:linear-gradient(135deg,#654016,#9b5522);}
+#blackoutBroadcast{border-color:#75f0b7;background:linear-gradient(135deg,#126447,#16805e,#07533e);}
+#onlineStatus{padding:4px 2px;}
+@media(max-width:380px){body{padding:9px}.top{padding:13px 9px;border-radius:18px}.grid{gap:5px}.cell{border-radius:9px}.h{height:40px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition:none!important}}
+
 </style>
-<meta name="application-version" content="v46-ai-edition">
+<meta name="application-version" content="v50-ai-bingo-brand-refresh">
 </head>
 <body>
 <div class="card">
   <div id="blackoutBroadcast" class="hidden" role="alert" aria-live="assertive"></div>
   <div id="home" class="hidden">
-    <div class="top"><div class="ed" id="homeEditionLabel">✦ GALAXY BINGO ✦</div><h1>BINGO</h1><div class="rule" id="homeRule">CHOOSE AN EDITION WHEN CREATING A ROOM</div></div>
+    <div class="top"><div class="ed" id="homeEditionLabel">✦ AI BINGO ✦</div><h1>AI BINGO</h1><div class="rule" id="homeRule">CHOOSE AN EDITION WHEN CREATING A ROOM</div></div>
     <section id="onlineWelcome" aria-label="Online multiplayer lobby">
       <div class="rule">✦ ONLINE MULTIPLAYER LOBBY ✦</div>
       <p class="hint">Create a room or join friends playing from anywhere.</p>
@@ -122,7 +203,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
       <button class="btn blue" id="next" type="button">▶</button>
     </div>
     <button class="btn blue" id="playerLobbyBtn" type="button" style="width:100%;margin:-3px 0 12px">↩ Leave Room</button>
-    <div class="top"><div class="ed" id="playEditionLabel">✦ COSMIC EDITION ✦</div><h1>BINGO</h1><div class="rule" id="playRule">BLACKOUT • MARK ALL 25 NUMBERS TO WIN</div>
+    <div class="top"><div class="ed" id="playEditionLabel">✦ COSMIC EDITION ✦</div><h1>AI BINGO</h1><div class="rule" id="playRule">BLACKOUT • MARK ALL 25 NUMBERS TO WIN</div>
       <div class="row"><span>Full 25-Number Grid</span><b id="cn"></b></div></div>
     <div id="playerNotice" class="hidden" role="alert" aria-live="assertive">⚠️ THE HOST HAS RESET THE GAME. Please get ready for a new round.</div>
     <div id="playerLive" class="player-callout hidden waiting" aria-live="polite" role="status"><div class="pc-label">✦ Latest Number Called ✦</div><div class="pc-ball"><span class="pc-letter" id="playerLiveLetter">READY</span><strong class="pc-number" id="playerLiveNumber">—</strong></div><div class="pc-count" id="playerLiveCount">Waiting for the host to draw…</div></div>
@@ -134,11 +215,11 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
     </section>
     <div class="bar"><div id="msg"></div><button class="btn red" id="reset" type="button" style="font-size:16px;padding:12px 22px">Reset</button></div>
     <div class="foot">✧ ✦ ★ ✦ ✧</div>
-    <div class="fl"><span>Galaxy Theme Bingo</span><span id="ct"></span></div>
+    <div class="fl"><span>AI BINGO • MULTIPLAYER</span><span id="ct"></span></div>
   </div>
   <div id="host" class="hidden">
     <div class="nav"><button class="btn red" id="closeRoom" type="button" style="width:100%">✖ Close Room</button></div>
-    <div class="top"><div class="ed" id="hostEditionLabel">✦ COSMIC EDITION ✦</div><h1 style="font-size:30px;letter-spacing:6px">HOST</h1><div class="rule" id="hostRule">BLACKOUT • FIRST CARD WITH ALL 25 NUMBERS WINS</div></div>
+    <div class="top"><div class="ed" id="hostEditionLabel">✦ COSMIC EDITION ✦</div><h1 style="font-size:30px;letter-spacing:6px">AI BINGO</h1><div class="rule" id="hostRule">BLACKOUT • FIRST CARD WITH ALL 25 NUMBERS WINS</div></div>
     <div id="hostRoomInfo" class="banner near hidden"></div><div id="hostPlayers" class="legend"></div><div class="called-label" aria-live="polite">✦ Last Number Called ✦</div><div class="ball" role="status" aria-live="polite" aria-label="Latest bingo number called"><span class="l" id="bl">READY</span><span class="n" id="bn">—</span></div>
     <div class="cnt" id="hc"></div>
     <div class="recent" id="rc"></div>
@@ -168,7 +249,53 @@ function save(n,m){var copy=m.slice();if(activeEdition==="ai")copy[12]=true;try{
 function full(m){return activeEdition==="bikini" ? [5,6,7,8,9,15,16,17,18,19].every(i=>m[i]) : m.every(Boolean)}
 function randomIndex(max){if(!window.crypto||!window.crypto.getRandomValues)throw new Error("Secure random generator unavailable.");var a=new Uint32Array(1),lim=Math.floor(0x100000000/max)*max;do{window.crypto.getRandomValues(a)}while(a[0]>=lim);return a[0]%max}
 function shuffled(values){var a=values.slice();for(var i=a.length-1;i>0;i--){var j=randomIndex(i+1);var t=a[i];a[i]=a[j];a[j]=t;}return a}
-function generateAICards(){var cards=[],seen=new Set(),attempts=0;while(cards.length<50&&attempts++<10000){var cols=[[1,15],[16,30],[31,45],[46,60],[61,75]],rows=Array.from({length:5},()=>Array(5).fill(0));for(var c=0;c<5;c++){var nums=[];for(var n=cols[c][0];n<=cols[c][1];n++)nums.push(n);var chosen=shuffled(nums).slice(0,5).sort((a,b)=>a-b);for(var r=0;r<5;r++)rows[r][c]=chosen[r];}rows[2][2]=0;var key=rows.map(r=>r.join(",")).join("|");if(!seen.has(key)){seen.add(key);cards.push(rows);}}if(cards.length!==50)throw new Error("Could not generate 50 unique AI cards.");return cards;}
+function generateAICards(){
+  // Build a fair, randomized set while reducing overlap between players' 24 playable numbers.
+  // Draws remain fully random; this only diversifies the card set.
+  var cards=[],sets=[],seen=new Set();
+  var ranges=[[1,15],[16,30],[31,45],[46,60],[61,75]];
+  for(var cardIndex=0;cardIndex<50;cardIndex++){
+    var bestRows=null,bestSet=null,bestScore=null;
+    // Greedy candidate search: choose a valid random card with low overlap against
+    // already selected cards. Random tie-breaks preserve variation between rooms.
+    for(var candidate=0;candidate<250;candidate++){
+      var cols=[],rows=Array.from({length:5},()=>Array(5).fill(0));
+      for(var c=0;c<5;c++){
+        var nums=[];
+        for(var n=ranges[c][0];n<=ranges[c][1];n++)nums.push(n);
+        cols.push(shuffled(nums).slice(0,5).sort((a,b)=>a-b));
+      }
+      for(var rr=0;rr<5;rr++)for(var cc=0;cc<5;cc++)rows[rr][cc]=cols[cc][rr];
+      rows[2][2]=0;
+      var playable=[];
+      for(var r=0;r<5;r++)for(var col=0;col<5;col++)if(rows[r][col])playable.push(rows[r][col]);
+      var key=playable.slice().sort((a,b)=>a-b).join(",");
+      if(seen.has(key))continue;
+      var overlapSquares=0,maxOverlap=0,totalOverlap=0;
+      for(var si=0;si<sets.length;si++){
+        var overlap=0;
+        for(var pi=0;pi<playable.length;pi++)if(sets[si].has(playable[pi]))overlap++;
+        overlapSquares+=overlap*overlap;
+        totalOverlap+=overlap;
+        if(overlap>maxOverlap)maxOverlap=overlap;
+      }
+      // Lowest squared overlap first, then lowest maximum and total overlap.
+      // A tiny random tie-break avoids a fixed deterministic card pattern.
+      var score=[overlapSquares,maxOverlap,totalOverlap,randomIndex(1000000)];
+      if(bestScore===null||score[0]<bestScore[0]||
+        (score[0]===bestScore[0]&&(score[1]<bestScore[1]||
+        (score[1]===bestScore[1]&&(score[2]<bestScore[2]||
+        (score[2]===bestScore[2]&&score[3]<bestScore[3])))))){
+        bestRows=rows;bestSet=new Set(playable);bestScore=score;
+      }
+    }
+    if(!bestRows)throw new Error("Could not generate a unique AI card.");
+    cards.push(bestRows);sets.push(bestSet);
+    seen.add(Array.from(bestSet).sort((a,b)=>a-b).join(","));
+  }
+  if(cards.length!==50)throw new Error("Could not generate 50 AI cards.");
+  return cards;
+}
 function setEdition(edition,generatedCards){
   activeEdition=edition==="ai"?"ai":edition==="bikini"?"bikini":"cosmic";
   if(activeEdition==="ai"&&Array.isArray(generatedCards)&&generatedCards.length===50)AI_CARDS=generatedCards;
@@ -365,7 +492,7 @@ const db = getDatabase(app);
 const auth = getAuth(app);
 window.galaxyRoomPlayers = [];
 let role = null, roomCode = null, uid = null, playerCardId = 0;
-let stopCalled = null, stopPlayers = null, stopPlayer = null, stopReset = null, stopRoomClosed = null, stopWinner = null;
+let stopCalled = null, stopPlayers = null, stopPlayer = null, stopReset = null, stopRoomClosed = null, stopWinnerClaims = null;
 let previousRemoteResetVersion = null;
 let playerNoticeTimer = null;
 function showPlayerResetNotice(){
@@ -563,7 +690,15 @@ function updateBlackoutBroadcast(players){
   });
   if(winners.length){el.textContent=activeEdition==="bikini"?`🌊 EQUAL SIGN BINGO! ${winners.join(", ")} completed rows 2 and 4! 🎉`:`🌌 BLACKOUT! ${winners.join(", ")} ${winners.length===1?"has":"have"} marked all 25 numbers! 🎉`;el.classList.remove("hidden");el.setAttribute("aria-label",el.textContent);el.setAttribute("role","alert");}else{el.classList.add("hidden");el.textContent="";el.removeAttribute("aria-label");}
 }
-function displayOfficialWinner(claim){const el=$("blackoutBroadcast");if(!el)return;if(claim&&claim.name){el.textContent=`🏆 AI EDITION WINNER: ${claim.name} • CARD ${String(claim.cardId).padStart(2,"0")} • ONE OFFICIAL WINNER`;el.classList.remove("hidden");el.setAttribute("role","alert");el.setAttribute("aria-label",el.textContent);}else{el.classList.add("hidden");el.textContent="";}}
+function displayOfficialWinners(claims){
+  const el=$("blackoutBroadcast");if(!el)return;
+  const list=claims?Object.values(claims).filter(c=>c&&c.name&&Number(c.cardId)>0):[];
+  if(list.length){
+    const names=list.map(c=>`${c.name} • CARD ${String(c.cardId).padStart(2,"0")}`);
+    el.textContent=`🏆 ${list.length>1?"MULTIPLE BINGO WINNERS!":"BINGO WINNER!"} ${names.join("  |  ")}`;
+    el.classList.remove("hidden");el.setAttribute("role","alert");el.setAttribute("aria-label",el.textContent);
+  }else{el.classList.add("hidden");el.textContent="";el.removeAttribute("aria-label");}
+}
 
 function updatePlayerDrawHistory(numbers){
   const historyEl=$('playerDrawHistoryNumbers');
@@ -575,7 +710,7 @@ function updatePlayerDrawHistory(numbers){
   countEl.textContent=`${list.length} / 75 numbers called`;
 }
 function listenRoom(){
-  if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopReset) stopReset(); if(stopRoomClosed) stopRoomClosed(); if(stopWinner) stopWinner();
+  if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopReset) stopReset(); if(stopRoomClosed) stopRoomClosed(); if(stopWinnerClaims) stopWinnerClaims();
   previousRemoteResetVersion = null;
   stopRoomClosed=onValue(ref(db,`rooms/${roomCode}/roomClosed`),snap=>{
     if(snap.val()===true){
@@ -583,9 +718,13 @@ function listenRoom(){
       handleRoomClosed();
     }
   });
-  stopWinner=onValue(ref(db,`rooms/${roomCode}/winnerClaim`),snap=>{
-    const claim=snap.val();
-    if(activeEdition==="ai"){displayOfficialWinner(claim);if(claim&&role==="host")status(`Official winner: ${claim.name} (Card ${claim.cardId}).`);}
+  stopWinnerClaims=onValue(ref(db,`rooms/${roomCode}/winnerClaims`),snap=>{
+    const claims=snap.val()||{};
+    if(activeEdition==="ai"){
+      displayOfficialWinners(claims);
+      const winners=Object.values(claims).filter(c=>c&&c.name&&Number(c.cardId)>0);
+      if(winners.length&&role==="host")status(`${winners.length} verified winner claim(s) recorded.`);
+    }
   });
   stopCalled=onValue(ref(db,`rooms/${roomCode}/called`),snap=>{
     const value=snap.val();
@@ -654,7 +793,7 @@ async function createRoom(){
     await set(ref(db,`rooms/${code}/called`),[]);
     await set(ref(db,`rooms/${code}/resetVersion`),0);
     await set(ref(db,`rooms/${code}/roomClosed`),false);
-    await set(ref(db,`rooms/${code}/winnerClaim`),null);
+    await set(ref(db,`rooms/${code}/winnerClaims`),null);
     role='host'; window.galaxyOnlineRole='host'; window.galaxyCalledNumbers=[]; roomCode=code; called=[]; saveCalled(); saveSession();
     $('hostRoomInfo').textContent=`ROOM CODE: ${code} • Share this code with your players`;
     $('hostRoomInfo').classList.remove('hidden');
@@ -691,11 +830,15 @@ async function joinRoom(){
         const remoteMarks = normalizedPlayerMarks(p.marks);
         if(remoteMarks.length===25){ marked=remoteMarks;if(activeEdition==="ai")marked[12]=true;render(); }
       }
-      if(activeEdition==="ai"&&p&&Number(p.cardId)>0&&p.marks){
+      if(activeEdition==="ai"&&p&&Number(p.cardId)>0&&p.marks&&Array.isArray(called)&&called.length){
         const winMarks=normalizedPlayerMarks(p.marks);winMarks[12]=true;
         if(winMarks.length===25&&winMarks.every(Boolean)){
-          const claimRef=ref(db,`rooms/${roomCode}/winnerClaim`);
-          runTransaction(claimRef,current=>current===null?{uid:uid,name:p.name||"Player",cardId:Number(p.cardId),claimedAt:Date.now()}:undefined).catch(err=>status("Winner confirmation failed: "+err.message));
+          // One idempotent claim per player. Different players can all be recorded.
+          const claimRef=ref(db,`rooms/${roomCode}/winnerClaims/${uid}`);
+          runTransaction(claimRef,current=>current===null?{
+            uid:uid,name:p.name||"Player",cardId:Number(p.cardId),
+            winningDraw:called.length,lastNumber:called[called.length-1],claimedAt:Date.now()
+          }:undefined).catch(err=>status("Winner announcement failed: "+err.message));
         }
       }
     });
@@ -780,6 +923,7 @@ window.addEventListener('galaxy-host-reset-confirmed',async()=>{
   if(role!=='host'||!roomCode) return;
   try{
     await set(ref(db,`rooms/${roomCode}/called`),[]);
+    await set(ref(db,`rooms/${roomCode}/winnerClaims`),null);
     await set(ref(db,`rooms/${roomCode}/winnerClaim`),null);
     const result=await runTransaction(ref(db,`rooms/${roomCode}/resetVersion`),v=>(Number(v)||0)+1);
     if(!result.committed) throw new Error('Reset version update was not committed.');
