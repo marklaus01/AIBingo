@@ -84,6 +84,10 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
 .mg i{font-style:normal;font-size:12px;text-align:center;padding:4px 0;border-radius:4px;background:#1b1946;color:var(--soft);font-weight:700}
 .mg i.d{background:rgba(245,158,11,.28);outline:1px solid #f59e0b;color:#fff}.mg i.m{background:linear-gradient(135deg,#0e7490,#a21caf);color:#fff}.mg i.d.m{background:linear-gradient(135deg,#087d91,#6751c9);outline:2px solid #fbbf24;color:#fff}
 .mg i.w{background:var(--win);color:#04200d}
+.mg i.announce-ready{cursor:pointer;pointer-events:auto;position:relative;z-index:2;touch-action:manipulation;-webkit-tap-highlight-color:rgba(250,204,21,.35)}
+.mg i.announce-ready:active{transform:scale(.94);filter:brightness(1.25)}
+.mg i.announce-ready:focus{outline:3px solid #fde047;outline-offset:2px}
+
 .hidden{display:none}
 #onlineWelcome{border:1px solid #5b3fa8;border-radius:16px;padding:14px;background:rgba(16,20,46,.88);margin:10px 0}
 #onlineWelcome .man{flex-wrap:wrap}#onlineWelcome input{width:100%;min-height:44px}
@@ -469,9 +473,19 @@ function renderHost(){
       c.textContent=activeEdition==="ai"&&j===12?"⭐":num;
       c.className=(st.bingo&&eligible?"w ":"")+(isDrawn?"d ":"")+(isMarked?"m":"");
       if(eligible&&assignedPlayer&&j!==12&&isMarked&&isDrawn){
-        c.title="Click to announce verified Bingo for Card "+pad(st.id);
-        c.style.cursor="pointer";
-        c.addEventListener("click",function(playerUid,cardId){return function(){window.dispatchEvent(new CustomEvent("galaxy-host-announce-bingo",{detail:{playerUid:playerUid,cardId:cardId}}));};}(assignedPlayer.uid,st.id));
+        c.classList.add("announce-ready");
+        c.title="Tap to announce verified Bingo for Card "+pad(st.id);
+        c.setAttribute("role","button");
+        c.setAttribute("tabindex","0");
+        c.setAttribute("aria-label","Announce verified Bingo for "+(assignedPlayer.name||"player")+", card "+pad(st.id)+", using number "+num);
+        var announceTap=function(ev){
+          if(ev){ev.preventDefault();ev.stopPropagation();}
+          c.style.filter="brightness(1.5)";
+          status("Verifying Bingo for "+(assignedPlayer.name||"player")+" — Card "+pad(st.id)+"…");
+          announceVerifiedBingo(assignedPlayer.uid,Number(st.id));
+        };
+        c.addEventListener("click",announceTap);
+        c.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){announceTap(ev);}});
       }
       g.appendChild(c);
     }
