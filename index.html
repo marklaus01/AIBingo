@@ -71,6 +71,11 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
 .banner.win{background:var(--win);color:#04200d}
 .banner.near{background:#2a2160;color:#e9d5ff}
 .recent{text-align:center;color:#e0f2fe;font-size:14px;font-weight:700;margin:10px auto 14px;padding:10px 12px;max-width:100%;border:1px solid rgba(56,189,248,.38);border-radius:12px;background:rgba(8,47,73,.55);line-height:1.7;word-spacing:5px}
+.host-draw-history{margin:10px 0 14px;padding:12px 14px;border:1px solid rgba(129,140,248,.55);border-radius:14px;background:rgba(8,15,43,.78);color:#e0f2fe;text-align:center;box-shadow:inset 0 0 18px rgba(59,130,246,.08)}
+.host-draw-history-title{font-size:13px;font-weight:900;letter-spacing:2px;color:#c4b5fd;margin-bottom:9px}
+.host-draw-history-numbers{font-size:13px;line-height:1.9;font-weight:800;overflow-wrap:anywhere;word-spacing:2px}
+.host-draw-history-count{font-size:12px;font-weight:800;color:#a5b4fc;margin-top:8px}
+
 .minis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .mini{border:2px solid #3d3470;border-radius:10px;padding:6px;background:#10142e}
 .mini.win{border-color:var(--win);box-shadow:0 0 0 2px var(--win)}
@@ -87,6 +92,8 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
 #playerNotice.hidden{display:none}
 #blackoutBroadcast{position:sticky;top:8px;z-index:99999;margin:10px 0;padding:16px 12px;border:2px solid #86efac;border-radius:15px;background:linear-gradient(135deg,#14532d,#166534,#064e3b);color:#f0fdf4;text-align:center;font-weight:900;font-size:16px;line-height:1.45;box-shadow:0 0 24px rgba(34,197,94,.75);animation:blackoutPulse 1.2s ease-in-out infinite alternate}@keyframes blackoutPulse{from{transform:scale(1)}to{transform:scale(1.015)}}
 #blackoutBroadcast.hidden{display:none}
+#playerPatternGuide{max-width:100%;}
+#patternGuideGrid span{user-select:none;}
 
 
 /* Online players cannot switch cards from the active Bingo card screen. */
@@ -142,6 +149,11 @@ body{
 .pk:nth-child(even){border-color:rgba(56,232,255,.34);background:linear-gradient(145deg,#10334a,#101d38);}
 .pk.has:after{background:var(--mk);box-shadow:0 0 10px var(--mk);}
 .pk.done{border-color:var(--win);box-shadow:0 0 0 2px rgba(85,230,165,.24),0 0 18px rgba(85,230,165,.2);}
+.pk.taken{opacity:.42;filter:grayscale(.8);border-color:#64748b!important;background:#172033!important;cursor:not-allowed;text-decoration:line-through}
+.pk.taken::after{content:"TAKEN";position:absolute;left:2px;right:2px;bottom:5px;font-size:9px;letter-spacing:.5px;color:#fecaca;background:#7f1d1d;border-radius:5px;padding:2px 0}
+.pk.mine{border:3px solid #22c55e!important;box-shadow:0 0 0 2px rgba(34,197,94,.24),0 0 16px rgba(34,197,94,.35)}
+.pk.mine::after{content:"YOURS";position:absolute;left:2px;right:2px;bottom:5px;font-size:9px;letter-spacing:.5px;color:#052e16;background:#86efac;border-radius:5px;padding:2px 0}
+.pk:disabled{cursor:not-allowed}
 .grid{gap:7px;}
 .h{border-radius:12px;border:1px solid rgba(120,173,255,.26);background:linear-gradient(145deg,#174d80,#243d83);box-shadow:inset 0 1px 0 rgba(255,255,255,.12);}
 .cell{border-radius:12px;border:1px solid rgba(112,165,255,.32);box-shadow:0 5px 12px rgba(0,0,0,.16);font-family:inherit;background:linear-gradient(145deg,#14294c,#0c1932);}
@@ -175,7 +187,7 @@ body{
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition:none!important}}
 
 </style>
-<meta name="application-version" content="v53-pattern-ui-close-room-fix">
+<meta name="application-version" content="v55-live-card-availability-indicators">
 </head>
 <body>
 <div class="card">
@@ -194,7 +206,7 @@ body{
       <div class="nav"><button class="btn blue" id="offlineBack" type="button">← Back to Main Menu</button></div>
       <p class="hint" id="pickerHint">Choose a card to play offline</p>
       <div class="pick" id="pick"></div>
-      <div class="legend">Cyan dot = card has marks • Green outline = BLACKOUT</div>
+      <div class="legend" id="cardPickerLegend">Cyan dot = card has marks • Green outline = BLACKOUT</div>
       <button class="btn blue" id="hostBtn" type="button" style="width:100%;margin-top:14px">🎤 Host mode</button>
     </section>
   </div>
@@ -205,7 +217,7 @@ body{
       <button class="btn blue" id="next" type="button">▶</button>
     </div>
     <button class="btn blue" id="playerLobbyBtn" type="button" style="width:100%;margin:-3px 0 12px">↩ Leave Room</button>
-    <div class="top"><div class="ed" id="playEditionLabel">✦ COSMIC EDITION ✦</div><h1>AI BINGO</h1><div class="rule" id="playRule">BLACKOUT • MARK ALL 25 NUMBERS TO WIN</div><div class="rule" id="playerPatternLabel" style="margin-top:8px">ROUND 1 • BLACKOUT</div>
+    <div class="top"><div class="ed" id="playEditionLabel">✦ COSMIC EDITION ✦</div><h1>AI BINGO</h1><div class="rule" id="playRule">BLACKOUT • MARK ALL 25 NUMBERS TO WIN</div><div class="rule" id="playerPatternLabel" style="margin-top:8px">ROUND 1 • BLACKOUT</div><section id="playerPatternGuide" aria-live="polite" style="margin:10px auto 4px;padding:10px;border:1px solid rgba(56,232,255,.42);border-radius:12px;background:rgba(5,18,42,.72);text-align:center"><div id="patternGuideTitle" style="font-weight:900;color:#67e8f9;font-size:12px;letter-spacing:1.5px">WINNING PATTERN GUIDE</div><div id="patternGuideText" style="font-size:13px;color:#e0f2fe;margin:6px 0">Mark all cells to win.</div><div id="patternGuideGrid" aria-label="Winning pattern diagram" style="display:grid;grid-template-columns:repeat(5,22px);gap:3px;justify-content:center;margin:8px auto 2px"></div></section>
       <div class="row"><span>Full 25-Number Grid</span><b id="cn"></b></div></div>
     <div id="playerNotice" class="hidden" role="alert" aria-live="assertive">⚠️ THE HOST HAS RESET THE GAME. Please get ready for a new round.</div>
     <div id="playerLive" class="player-callout hidden waiting" aria-live="polite" role="status"><div class="pc-label">✦ Latest Number Called ✦</div><div class="pc-ball"><span class="pc-letter" id="playerLiveLetter">READY</span><strong class="pc-number" id="playerLiveNumber">—</strong></div><div class="pc-count" id="playerLiveCount">Waiting for the host to draw…</div></div>
@@ -225,6 +237,11 @@ body{
     <div id="hostRoomInfo" class="banner near hidden"></div><div id="hostPlayers" class="legend"></div><div class="called-label" aria-live="polite">✦ Last Number Called ✦</div><div class="ball" role="status" aria-live="polite" aria-label="Latest bingo number called"><span class="l" id="bl">READY</span><span class="n" id="bn">—</span></div>
     <div class="cnt" id="hc"></div>
     <div class="recent" id="rc"></div>
+    <section class="host-draw-history" aria-live="polite" aria-label="Previous draws">
+      <div class="host-draw-history-title">✦ PREVIOUS DRAWS ✦</div>
+      <div id="hostDrawHistoryNumbers" class="host-draw-history-numbers">No previous draws yet.</div>
+      <div id="hostDrawHistoryCount" class="host-draw-history-count">0 / 75 numbers called</div>
+    </section>
     <div class="hrow">
       <button class="btn blue" id="draw" type="button">🎱 Draw</button>
       <button class="btn blue" id="undo" type="button">↩ Undo</button>
@@ -250,9 +267,13 @@ function storageKey(n){var room=window.galaxyRoomCode||"local";return (activeEdi
 function load(n){var base=new Array(25).fill(false);if(activeEdition==="ai")base[12]=true;try{var s=JSON.parse(localStorage.getItem(storageKey(n)));if(Array.isArray(s)&&s.length===25){base=s.slice();if(activeEdition==="ai")base[12]=true;return base}}catch(e){}return base}
 function save(n,m){var copy=m.slice();if(activeEdition==="ai")copy[12]=true;try{localStorage.setItem(storageKey(n),JSON.stringify(copy))}catch(e){}}
 function patternName(key){return ({blackout:"Blackout",line:"Straight Line",fourCorners:"Four Corners",x:"X Pattern",cross:"Cross",t:"T Pattern"})[key]||"Blackout"}
+function patternDescription(key){return ({blackout:"⭐ Free center counts automatically. Mark every other number on your card to win.",line:"Complete ANY 5-cell horizontal row, vertical column, or diagonal. The ⭐ center is free.",fourCorners:"Mark the four corner cells of your card. The ⭐ center remains free.",x:"Complete both diagonals to form an X. The ⭐ center is free.",cross:"Complete the middle row and middle column to form a plus (+). The ⭐ center is free.",t:"Complete the top row and the middle column to form a T. The ⭐ center is free."})[key]||"Follow the highlighted cells to win."}
 function patternMask(key){var a=new Array(25).fill(false);var sets={fourCorners:[0,4,20,24],x:[0,6,12,18,24,4,8,16,20],cross:[2,7,10,11,12,13,14,17,22],t:[0,1,2,3,4,7,12,17,22]};if(key==="blackout")return a.fill(true);if(sets[key])sets[key].forEach(i=>a[i]=true);return a}
-function patternWins(m,key){if(!Array.isArray(m)||m.length!==25)return false;if(key==="blackout")return m.every(Boolean);if(key==="fourCorners"||key==="x"||key==="cross"||key==="t")return patternMask(key).every((v,i)=>!v||m[i]);if(key==="line"){for(var r=0;r<5;r++)if([0,1,2,3,4].every(c=>m[r*5+c]))return true;for(var c=0;c<5;c++)if([0,1,2,3,4].every(r=>m[r*5+c]))return true;return [0,1,2,3,4].every(i=>m[i*5+i])||[0,1,2,3,4].every(i=>m[i*5+(4-i)]);}return false}
-function updatePatternLabels(){var label="ROUND "+currentRound+" • "+patternName(currentPattern).toUpperCase();["hostPatternLabel","playerPatternLabel"].forEach(id=>{var e=document.getElementById(id);if(e)e.textContent=label;});}
+function lineSets(){var out=[];for(var r=0;r<5;r++)out.push([0,1,2,3,4].map(c=>r*5+c));for(var c=0;c<5;c++)out.push([0,1,2,3,4].map(r=>r*5+c));out.push([0,1,2,3,4].map(i=>i*5+i));out.push([0,1,2,3,4].map(i=>i*5+(4-i)));return out}
+function patternWins(m,key){if(!Array.isArray(m)||m.length!==25)return false;if(key==="blackout")return m.every(Boolean);if(key==="line")return lineSets().some(set=>set.every(i=>m[i]));if(key==="fourCorners"||key==="x"||key==="cross"||key==="t")return patternMask(key).every((v,i)=>!v||m[i]);return false}
+function patternProgress(m,key){if(key==="line"){var best=0;lineSets().forEach(set=>{var n=set.filter(i=>m[i]).length;if(n>best)best=n});return {done:best,total:5};}var mask=patternMask(key),ids=mask.map((v,i)=>v&&i!==12?i:-1).filter(i=>i>=0);return {done:ids.filter(i=>m[i]).length,total:ids.length};}
+function updatePatternGuide(){var text=document.getElementById("patternGuideText"),g=document.getElementById("patternGuideGrid"),title=document.getElementById("patternGuideTitle");if(!text||!g)return;text.textContent=patternDescription(currentPattern);if(title)title.textContent=patternName(currentPattern).toUpperCase()+" • HOW TO WIN";g.innerHTML="";var mask=currentPattern==="line"?[5,6,7,8,9].reduce((a,i)=>(a[i]=true,a),new Array(25).fill(false)):patternMask(currentPattern);for(var i=0;i<25;i++){var d=document.createElement("span");d.textContent=i===12?"⭐":"•";d.style.cssText="width:22px;height:22px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;background:"+(mask[i]?"#0e7490":"#172544")+";border:1px solid "+(mask[i]?"#38e8ff":"#405477")+";color:#fff";g.appendChild(d);}}
+function updatePatternLabels(){var label="ROUND "+currentRound+" • "+patternName(currentPattern).toUpperCase();["hostPatternLabel","playerPatternLabel"].forEach(id=>{var e=document.getElementById(id);if(e)e.textContent=label;});var rule="AI EDITION • "+patternName(currentPattern).toUpperCase()+" • "+patternDescription(currentPattern);["playRule","hostRule"].forEach(id=>{var e=document.getElementById(id);if(e)e.textContent=rule;});updatePatternGuide();}
 function full(m){return activeEdition==="ai"?patternWins(m,currentPattern):(activeEdition==="bikini"?[5,6,7,8,9,15,16,17,18,19].every(i=>m[i]):m.every(Boolean))}
 function randomIndex(max){if(!window.crypto||!window.crypto.getRandomValues)throw new Error("Secure random generator unavailable.");var a=new Uint32Array(1),lim=Math.floor(0x100000000/max)*max;do{window.crypto.getRandomValues(a)}while(a[0]>=lim);return a[0]%max}
 function shuffled(values){var a=values.slice();for(var i=a.length-1;i>0;i--){var j=randomIndex(i+1);var t=a[i];a[i]=a[j];a[j]=t;}return a}
@@ -309,7 +330,7 @@ function setEdition(edition,generatedCards){
   CARDS=activeEdition==="ai"?AI_CARDS:activeEdition==="bikini"?BIKINI_CARDS:COSMIC_CARDS;
   TOTAL=CARDS.length;
   var label=activeEdition==="ai"?"✦ AI EDITION ✦":activeEdition==="bikini"?"✦ BIKINI BOTTOM EDITION ✦":"✦ COSMIC EDITION ✦";
-  var rule=activeEdition==="bikini"?"EQUAL SIGN (=) • COMPLETE ROWS 2 AND 4 TO WIN":"BLACKOUT • ⭐ BONUS STAR IS FREE • MARK ALL OTHER NUMBERS TO WIN";
+  var rule=activeEdition==="ai"?("AI EDITION • "+patternName(currentPattern).toUpperCase()+" • "+patternDescription(currentPattern)):(activeEdition==="bikini"?"EQUAL SIGN (=) • COMPLETE ROWS 2 AND 4 TO WIN":"BLACKOUT • ⭐ BONUS STAR IS FREE • MARK ALL OTHER NUMBERS TO WIN");
   ["playEditionLabel","hostEditionLabel"].forEach(id=>{var el=document.getElementById(id);if(el)el.textContent=label});
   ["playRule","hostRule"].forEach(id=>{var el=document.getElementById(id);if(el)el.textContent=rule});
 }
@@ -318,13 +339,23 @@ var pick=document.getElementById("pick"),grid=document.getElementById("grid"),ms
 var cur=0,marked=[],cells=[];
 function buildHome(){
   pick.innerHTML="";
+  const onlinePicker=role==='player' && !!roomCode;
+  const legend=$('cardPickerLegend');
+  if(legend) legend.textContent=onlinePicker?'Green = your selected card • Red TAKEN = another player selected it • Normal = available':'Cyan dot = card has marks • Green outline = BLACKOUT';
   for(var n=1;n<=TOTAL;n++){
     (function(n){
       var m=load(n),b=document.createElement("button");
-      b.type="button";b.className="pk"+(m.some(Boolean)?" has":"")+(full(m)?" done":"");
+      const owner=onlinePicker?roomCardClaims[String(n)]:null;
+      const mine=onlinePicker && owner===uid;
+      const taken=onlinePicker && !!owner && owner!==uid;
+      b.type="button";
+      b.className="pk"+(m.some(Boolean)?" has":"")+(full(m)?" done":"")+(mine?" mine":"")+(taken?" taken":"");
       b.dataset.cardId=String(n);
       b.textContent=n;
-      b.addEventListener("click",function(){if(window.__galaxyOnlinePlayerSelecting)return;location.hash="card-"+n});
+      if(onlinePicker && taken){b.disabled=true;b.setAttribute('aria-label',`Card ${n}, already selected by another player`);b.title='Already selected by another player';}
+      else if(onlinePicker && mine){b.setAttribute('aria-label',`Card ${n}, your current card`);b.title='Your selected card';}
+      else if(onlinePicker){b.setAttribute('aria-label',`Card ${n}, available`);b.title='Available card';}
+      b.addEventListener("click",function(){if(window.__galaxyOnlinePlayerSelecting||b.disabled)return;if(onlinePicker)return;location.hash="card-"+n});
       pick.appendChild(b);
     })(n);
   }
@@ -361,8 +392,12 @@ function buildCard(n){
 }
 function render(){
   var f=full(marked),n=marked.filter(Boolean).length;
-  var targets=patternMask(currentPattern);cells.forEach(function(b,i){b.classList.toggle("on",marked[i]);b.classList.toggle("full",f);b.classList.toggle("target",activeEdition==="ai"&&currentPattern!=="line"&&targets[i]&&i!==12)});
-  msg.textContent=f?(activeEdition==="bikini"?"EQUAL SIGN! 🌊":"BLACKOUT! 🌌"):(n?n+" / 25 marked":"Tap a number to mark it");
+  var targets=patternMask(currentPattern),progress=patternProgress(marked,currentPattern);
+  cells.forEach(function(b,i){b.classList.toggle("on",marked[i]);b.classList.toggle("full",f);b.classList.toggle("target",activeEdition==="ai"&&currentPattern!=="line"&&targets[i]&&i!==12)});
+  if(f)msg.textContent="BINGO! "+patternName(currentPattern).toUpperCase()+" COMPLETE! 🎉";
+  else if(activeEdition==="ai")msg.textContent=progress.done+" / "+progress.total+" pattern cells completed";
+  else msg.textContent=n?n+" / 25 marked":"Tap a number to mark it";
+  updatePatternGuide();
 }
 function route(){
   setEdition(activeEdition);
@@ -389,6 +424,10 @@ function renderHost(){
   document.getElementById("bn").textContent=last||"—";
   document.getElementById("hc").textContent=called.length+" / 75 called";
   document.getElementById("rc").textContent=called.length>1?"Previous: "+called.slice(-9,-1).reverse().join("  "):"";
+  var hostHistory=document.getElementById("hostDrawHistoryNumbers");
+  var hostHistoryCount=document.getElementById("hostDrawHistoryCount");
+  if(hostHistory) hostHistory.textContent=called.length?called.slice().reverse().map(function(n){return letterOf(n)+"-"+n;}).join("  •  "):"No previous draws yet.";
+  if(hostHistoryCount) hostHistoryCount.textContent=called.length+" / 75 numbers called";
   var bd=document.getElementById("board");bd.innerHTML="";
   for(var r=0;r<5;r++){
     var l=document.createElement("div");l.className="bc l";l.textContent="BINGO".charAt(r);bd.appendChild(l);
@@ -500,7 +539,8 @@ const auth = getAuth(app);
 window.galaxyRoomPlayers = [];
 let role = null, roomCode = null, uid = null, playerCardId = 0;
 let stopPattern = null, stopRound = null;
-let stopCalled = null, stopPlayers = null, stopPlayer = null, stopReset = null, stopRoomClosed = null, stopWinnerClaims = null;
+let stopCalled = null, stopPlayers = null, stopPlayer = null, stopReset = null, stopRoomClosed = null, stopWinnerClaims = null, stopCardClaims = null;
+let roomCardClaims = {};
 let previousRemoteResetVersion = null;
 let playerNoticeTimer = null;
 function showPlayerResetNotice(){
@@ -633,7 +673,8 @@ function showPlayerCardPicker(fromHistory=false){
   // Keep a real in-app history step so Android Back returns card -> picker -> lobby.
   if(location.hash) history.replaceState({gbView:'picker'},'',location.pathname+location.search);
   else if(!fromHistory && (!history.state || history.state.gbView!=='picker')) history.pushState({gbView:'picker'},'',location.pathname+location.search);
-  $('pickerHint').textContent='Choose a Bingo card for this room';
+  $('pickerHint').textContent='Choose an available Bingo card for this room. Cards marked TAKEN are unavailable.';
+  buildHome();
   $('offlinePicker').setAttribute('aria-label','Online Bingo card selection');
   $('home').classList.remove('hidden');
   $('play').classList.add('hidden');
@@ -667,9 +708,9 @@ window.addEventListener('popstate',()=>{
   }
 });
 function stopRoomListeners(){
-  if(stopPattern) stopPattern(); if(stopRound) stopRound(); if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopReset) stopReset();
+  if(stopPattern) stopPattern(); if(stopRound) stopRound(); if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopCardClaims) stopCardClaims(); if(stopReset) stopReset();
   if(stopRoomClosed) stopRoomClosed(); if(stopPlayer) stopPlayer(); if(stopWinnerClaims) stopWinnerClaims();
-  stopCalled=stopPlayers=stopReset=stopRoomClosed=stopPlayer=stopWinnerClaims=null; stopPattern=stopRound=null;
+  stopCalled=stopPlayers=stopCardClaims=stopReset=stopRoomClosed=stopPlayer=stopWinnerClaims=null; stopPattern=stopRound=null; roomCardClaims={};
 }
 function handleRoomClosed(){
   const closedRoom=roomCode;
@@ -719,9 +760,20 @@ function updatePlayerDrawHistory(numbers){
   historyEl.textContent=previous.length?previous.map(n=>`${'BINGO'.charAt(Math.floor((n-1)/15))}-${n}`).join('  •  '):'No previous draws yet.';
   countEl.textContent=`${list.length} / 75 numbers called`;
 }
+function normalizeCalledNumbers(value){
+  if(value===null || value===undefined) return [];
+  var values=Array.isArray(value)?value:(value&&typeof value==="object"?Object.keys(value).sort(function(a,b){return Number(a)-Number(b)}).map(function(k){return value[k]}):[]);
+  var seen={};
+  return values.map(Number).filter(function(n){if(!Number.isInteger(n)||n<1||n>75||seen[n])return false;seen[n]=true;return true;});
+}
 function listenRoom(){
-  if(stopPattern) stopPattern(); if(stopRound) stopRound(); if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopReset) stopReset(); if(stopRoomClosed) stopRoomClosed(); if(stopWinnerClaims) stopWinnerClaims();
+  if(stopPattern) stopPattern(); if(stopRound) stopRound(); if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopCardClaims) stopCardClaims(); if(stopReset) stopReset(); if(stopRoomClosed) stopRoomClosed(); if(stopWinnerClaims) stopWinnerClaims();
   previousRemoteResetVersion = null;
+  roomCardClaims={};
+  stopCardClaims=onValue(ref(db,`rooms/${roomCode}/cardClaims`),snap=>{
+    roomCardClaims=snap.val()||{};
+    if(role==='player' && $('offlinePicker') && !$('offlinePicker').classList.contains('hidden')) buildHome();
+  });
   stopRoomClosed=onValue(ref(db,`rooms/${roomCode}/roomClosed`),snap=>{
     if(snap.val()===true){
       if(role==='player') handleRoomClosed();
@@ -739,11 +791,12 @@ function listenRoom(){
     }
   });
   stopCalled=onValue(ref(db,`rooms/${roomCode}/called`),snap=>{
-    const value=snap.val();
-    if(Array.isArray(value)){
-      const nextCalled=value.filter(n=>Number.isInteger(n)&&n>=1&&n<=75);
-      called=nextCalled; saveCalled(); if(location.hash==='#host') renderHost();
-    }
+    // Realtime Database represents an empty array as null. Treat null as an
+    // authoritative empty draw list so an old localStorage history cannot leak
+    // into a newly-created or reset room.
+    const nextCalled=normalizeCalledNumbers(snap.val());
+    called=nextCalled; saveCalled();
+    if(location.hash==='#host') renderHost();
     window.galaxyCalledNumbers=called.slice();
       updatePlayerDrawHistory(called);
     const last=called.length?called[called.length-1]:0;
@@ -808,6 +861,7 @@ async function createRoom(){
     await set(ref(db,`rooms/${code}/currentRound`),currentRound);
     updatePatternLabels();
     window.galaxyRoomCode=code;setEdition(chosenEdition,generatedCards);
+    called=[]; saveCalled(); window.galaxyCalledNumbers=[];
     await set(ref(db,`rooms/${code}/called`),[]);
     await set(ref(db,`rooms/${code}/resetVersion`),0);
     await set(ref(db,`rooms/${code}/roomClosed`),false);
@@ -815,7 +869,7 @@ async function createRoom(){
     role='host'; window.galaxyOnlineRole='host'; window.galaxyCalledNumbers=[]; roomCode=code; called=[]; saveCalled(); saveSession();
     $('hostRoomInfo').textContent=`ROOM CODE: ${code} • Share this code with your players`;
     $('hostRoomInfo').classList.remove('hidden');
-    listenRoom(); showExisting(); location.hash='host'; showRoute(); status('Host room created. Share the room code with players.');
+    listenRoom(); showExisting(); location.hash='host'; showRoute(); renderHost(); status('Host room created. Share the room code with players.');
   }catch(e){ status('Could not create room: '+e.message); }
 }
 async function joinRoom(){
@@ -864,7 +918,7 @@ async function joinRoom(){
       }
     });
     showPlayerCardPicker();
-    status(`Joined room ${code}. Choose your Bingo card.`);
+    status(`Joined room ${code}. Choose an available Bingo card. Taken cards are disabled.`);
   }catch(e){status('Could not join room: '+(e.code?e.code+' — ':'')+e.message);}
 }
 $('createPattern')?.addEventListener('change',()=>{
