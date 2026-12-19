@@ -797,8 +797,44 @@ function normalizeCalledNumbers(value){
   var seen={};
   return values.map(Number).filter(function(n){if(!Number.isInteger(n)||n<1||n>75||seen[n])return false;seen[n]=true;return true;});
 }
+let latestOwnPlayerRecord = null;
+let winnerClaimInFlight = false;
+async function evaluateAndClaimOwnWinner(playerRecord){
+  if(activeEdition!=="ai" || role!=="player" || !roomCode || !uid || !playerRecord) return;
+  const cardId=Number(playerRecord.cardId);
+  if(!Number.isInteger(cardId) || cardId<1 || !playerRecord.marks || !called.length) return;
+  const winMarks=normalizedPlayerMarks(playerRecord.marks);
+  if(winMarks.length!==25) return;
+  winMarks[12]=true; // AI Bingo center is always FREE.
+  if(!patternWins(winMarks,currentPattern)) return;
+  if(winnerClaimInFlight) return;
+  winnerClaimInFlight=true;
+  try{
+    const claimRef=ref(db,`rooms/${roomCode}/winnerClaims/${uid}`);
+    const result=await runTransaction(claimRef,current=>current===null?{
+      uid:uid,
+      name:playerRecord.name||"Player",
+      cardId:cardId,
+      winningDraw:called.length,
+      lastNumber:called[called.length-1],
+      pattern:currentPattern,
+      round:currentRound,
+      claimedAt:Date.now()
+    }:undefined);
+    if(result.committed){
+      // winnerClaims is observed by the host and every connected player.
+      // The shared listener displays the same announcement on every device.
+    }
+  }catch(err){
+    status("Winner announcement failed: "+err.message);
+  }finally{
+    winnerClaimInFlight=false;
+  }
+}
 function listenRoom(){
   roomCloseHandled=false;
+  latestOwnPlayerRecord=null;
+  winnerClaimInFlight=false;
   if(stopPattern) stopPattern(); if(stopRound) stopRound(); if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopCardClaims) stopCardClaims(); if(stopReset) stopReset(); if(stopRoomClosed) stopRoomClosed(); if(stopWinnerClaims) stopWinnerClaims();
   previousRemoteResetVersion = null;
   roomCardClaims={}; window.galaxyRoomCardClaims={};
@@ -811,8 +847,8 @@ function listenRoom(){
     // must run the same cleanup as soon as Firebase broadcasts true.
     if(snap.val()===true) handleRoomClosed();
   });
-  stopPattern=onValue(ref(db,`rooms/${roomCode}/pattern`),snap=>{currentPattern=snap.val()||"blackout";updatePatternLabels();if(location.hash==="#host")renderHost();else if(/^#card-\d+$/.test(location.hash))render();});
-  stopRound=onValue(ref(db,`rooms/${roomCode}/currentRound`),snap=>{currentRound=Number(snap.val()||1);updatePatternLabels();});
+  stopPattern=onValue(ref(db,`rooms/${roomCode}/pattern`),snap=>{currentPattern=snap.val()||"blackout";updatePatternLabels();if(location.hash==="#host")renderHost();else if(/^#card-\d+$/.test(location.hash))render();if(latestOwnPlayerRecord)evaluateAndClaimOwnWinner(latestOwnPlayerRecord);});
+  stopRound=onValue(ref(db,`rooms/${roomCode}/currentRound`),snap=>{currentRound=Number(snap.val()||1);updatePatternLabels();if(latestOwnPlayerRecord)evaluateAndClaimOwnWinner(latestOwnPlayerRecord);});
   stopWinnerClaims=onValue(ref(db,`rooms/${roomCode}/winnerClaims`),snap=>{
     const claims=snap.val()||{};
     if(activeEdition==="ai"){
@@ -833,6 +869,7 @@ function listenRoom(){
     if(location.hash==='#host') renderHost();
     window.galaxyCalledNumbers=called.slice();
       updatePlayerDrawHistory(called);
+    if(role==="player" && latestOwnPlayerRecord) evaluateAndClaimOwnWinner(latestOwnPlayerRecord);
     const last=called.length?called[called.length-1]:0;
     if($('playerLive')) {
       $('playerLive').classList.toggle('hidden',!roomCode||role!=='player');
@@ -941,18 +978,8 @@ async function joinRoom(){
         const remoteMarks = normalizedPlayerMarks(p.marks);
         if(remoteMarks.length===25){ marked=remoteMarks;if(activeEdition==="ai")marked[12]=true;render(); }
       }
-      if(activeEdition==="ai"&&p&&Number(p.cardId)>0&&p.marks&&Array.isArray(called)&&called.length){
-        const winMarks=normalizedPlayerMarks(p.marks);winMarks[12]=true;
-        if(winMarks.length===25&&patternWins(winMarks,currentPattern)){
-          // One idempotent claim per player. Different players can all be recorded.
-          // The room-wide winnerClaims listener above broadcasts this claim to host and all players.
-          const claimRef=ref(db,`rooms/${roomCode}/winnerClaims/${uid}`);
-          runTransaction(claimRef,current=>current===null?{
-            uid:uid,name:p.name||"Player",cardId:Number(p.cardId),
-            winningDraw:called.length,lastNumber:called[called.length-1],pattern:currentPattern,round:currentRound,claimedAt:Date.now()
-          }:undefined).catch(err=>status("Winner announcement failed: "+err.message));
-        }
-      }
+      latestOwnPlayerRecord=p||null;
+      if(latestOwnPlayerRecord) evaluateAndClaimOwnWinner(latestOwnPlayerRecord);
     });
     showPlayerCardPicker();
     status(`Joined room ${code}. Choose an available Bingo card. Taken cards are disabled.`);
