@@ -188,7 +188,7 @@ body{
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition:none!important}}
 
 </style>
-<meta name="application-version" content="v71-room-create-rules-fix">
+<meta name="application-version" content="v74-create-room-variable-fix">
 </head>
 <body>
 <div class="card">
@@ -837,6 +837,7 @@ function normalizeCalledNumbers(value){
 }
 let latestOwnPlayerRecord = null;
 let winnerClaimInFlight = false;
+let lastVerifiedWinnerPayload = ""; // Tracks the last verified winner payload for this room/round.
 function officialCardWins(cardId, calledNumbers, pattern){
   if(!Array.isArray(AI_CARDS) || !Number.isInteger(cardId) || cardId<1 || cardId>50) return false;
   const card=AI_CARDS[cardId-1];
@@ -1143,8 +1144,7 @@ window.save=function(n,m){
     update(ref(db,`rooms/${roomCode}`),{
       [`players/${uid}/marks`]:clean,
       [`players/${uid}/marksRound`]:currentRound,
-      [`players/${uid}/marksResetVersion`]:roomResetVersion,
-      [`playerMarks/${uid}`]:Object.fromEntries(clean.map((v,i)=>[String((window.CARDS&&window.CARDS[n-1]&&window.CARDS[n-1][Math.floor(i/5)]&&window.CARDS[n-1][Math.floor(i/5)][i%5])||0),!!v]).filter(([number,value])=>Number(number)>0&&value))
+      [`players/${uid}/marksResetVersion`]:roomResetVersion
     })
       .catch(e=>status('Mark sync failed: '+e.message));
   }
@@ -1175,7 +1175,6 @@ window.addEventListener('galaxy-host-reset-confirmed',async()=>{
       currentRound:currentRound,
       called:[],
       calledMap:null,
-      playerMarks:null,
       winners:null,
       resetVersion:nextResetVersion
     });
