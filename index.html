@@ -267,12 +267,12 @@ function storageKey(n){var room=window.galaxyRoomCode||"local";return (activeEdi
 function load(n){var base=new Array(25).fill(false);if(activeEdition==="ai")base[12]=true;try{var s=JSON.parse(localStorage.getItem(storageKey(n)));if(Array.isArray(s)&&s.length===25){base=s.slice();if(activeEdition==="ai")base[12]=true;return base}}catch(e){}return base}
 function save(n,m){var copy=m.slice();if(activeEdition==="ai")copy[12]=true;try{localStorage.setItem(storageKey(n),JSON.stringify(copy))}catch(e){}}
 function patternName(key){return ({blackout:"Blackout",line:"Straight Line",fourCorners:"Four Corners",x:"X Pattern",cross:"Cross",t:"T Pattern"})[key]||"Blackout"}
-function patternDescription(key){return ({blackout:"⭐ Free center counts automatically. Mark every other number on your card to win.",line:"Complete ANY horizontal row, vertical column, or diagonal. The highlighted middle row is an example; the ⭐ center is free.",fourCorners:"Mark the four corner cells of your card. The ⭐ center remains free.",x:"Complete both diagonals to form an X. The ⭐ center is free.",cross:"Complete the middle row and middle column to form a plus (+). The ⭐ center is free.",t:"Complete the top row and the middle column to form a T. The ⭐ center is free."})[key]||"Follow the highlighted cells to win."}
+function patternDescription(key){return ({blackout:"⭐ Free center counts automatically. Mark every other number on your card to win.",line:"Complete ANY one horizontal row, vertical column, or diagonal. No fixed line is required; the ⭐ center is free.",fourCorners:"Mark the four corner cells of your card. The ⭐ center remains free.",x:"Complete both diagonals to form an X. The ⭐ center is free.",cross:"Complete the middle row and middle column to form a plus (+). The ⭐ center is free.",t:"Complete the top row and the middle column to form a T. The ⭐ center is free."})[key]||"Follow the highlighted cells to win."}
 function patternMask(key){var a=new Array(25).fill(false);var sets={fourCorners:[0,4,20,24],x:[0,6,12,18,24,4,8,16,20],cross:[2,7,10,11,12,13,14,17,22],t:[0,1,2,3,4,7,12,17,22]};if(key==="blackout")return a.fill(true);if(sets[key])sets[key].forEach(i=>a[i]=true);return a}
 function lineSets(){var out=[];for(var r=0;r<5;r++)out.push([0,1,2,3,4].map(c=>r*5+c));for(var c=0;c<5;c++)out.push([0,1,2,3,4].map(r=>r*5+c));out.push([0,1,2,3,4].map(i=>i*5+i));out.push([0,1,2,3,4].map(i=>i*5+(4-i)));return out}
 function patternWins(m,key){if(!Array.isArray(m)||m.length!==25)return false;if(key==="blackout")return m.every(Boolean);if(key==="line")return lineSets().some(set=>set.every(i=>m[i]));if(key==="fourCorners"||key==="x"||key==="cross"||key==="t")return patternMask(key).every((v,i)=>!v||m[i]);return false}
 function patternProgress(m,key){if(key==="line"){var best=0;lineSets().forEach(set=>{var n=set.filter(i=>m[i]).length;if(n>best)best=n});return {done:best,total:5};}var mask=patternMask(key),ids=mask.map((v,i)=>v&&i!==12?i:-1).filter(i=>i>=0);return {done:ids.filter(i=>m[i]).length,total:ids.length};}
-function updatePatternGuide(){var text=document.getElementById("patternGuideText"),g=document.getElementById("patternGuideGrid"),title=document.getElementById("patternGuideTitle");if(!text||!g)return;text.textContent=patternDescription(currentPattern);if(title)title.textContent=patternName(currentPattern).toUpperCase()+" • HOW TO WIN";g.innerHTML="";var mask=currentPattern==="line"?[5,6,7,8,9].reduce((a,i)=>(a[i]=true,a),new Array(25).fill(false)):patternMask(currentPattern);for(var i=0;i<25;i++){var d=document.createElement("span");d.textContent=i===12?"⭐":"•";d.style.cssText="width:22px;height:22px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;background:"+(mask[i]?"#0e7490":"#172544")+";border:1px solid "+(mask[i]?"#38e8ff":"#405477")+";color:#fff";g.appendChild(d);}}
+function updatePatternGuide(){var text=document.getElementById("patternGuideText"),g=document.getElementById("patternGuideGrid"),title=document.getElementById("patternGuideTitle");if(!text||!g)return;text.textContent=patternDescription(currentPattern);if(title)title.textContent=patternName(currentPattern).toUpperCase()+" • HOW TO WIN";g.innerHTML="";var mask=currentPattern==="line"?new Array(25).fill(false):patternMask(currentPattern);for(var i=0;i<25;i++){var d=document.createElement("span");d.textContent=i===12?"⭐":"•";d.style.cssText="width:22px;height:22px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;background:"+(mask[i]?"#0e7490":"#172544")+";border:1px solid "+(mask[i]?"#38e8ff":"#405477")+";color:#fff";g.appendChild(d);}}
 function updatePatternLabels(){var label="ROUND "+currentRound+" • "+patternName(currentPattern).toUpperCase();["hostPatternLabel","playerPatternLabel"].forEach(id=>{var e=document.getElementById(id);if(e)e.textContent=label;});var rule="AI EDITION • "+patternName(currentPattern).toUpperCase()+" • "+patternDescription(currentPattern);["playRule","hostRule"].forEach(id=>{var e=document.getElementById(id);if(e)e.textContent=rule;});updatePatternGuide();}
 function full(m){return activeEdition==="ai"?patternWins(m,currentPattern):(activeEdition==="bikini"?[5,6,7,8,9,15,16,17,18,19].every(i=>m[i]):m.every(Boolean))}
 function randomIndex(max){if(!window.crypto||!window.crypto.getRandomValues)throw new Error("Secure random generator unavailable.");var a=new Uint32Array(1),lim=Math.floor(0x100000000/max)*max;do{window.crypto.getRandomValues(a)}while(a[0]>=lim);return a[0]%max}
@@ -392,7 +392,8 @@ function buildCard(n){
 }
 function render(){
   var f=full(marked),n=marked.filter(Boolean).length;
-  var targets=currentPattern==="line"?[5,6,7,8,9].reduce(function(a,i){a[i]=true;return a;},new Array(25).fill(false)):patternMask(currentPattern),progress=patternProgress(marked,currentPattern);
+  var targets=patternMask(currentPattern),progress=patternProgress(marked,currentPattern);
+  if(activeEdition==="ai"&&currentPattern==="line"&&f){var completed=lineSets().filter(function(set){return set.every(function(i){return marked[i];});});completed.forEach(function(set){set.forEach(function(i){targets[i]=true;});});}
   cells.forEach(function(b,i){b.classList.toggle("on",marked[i]);b.classList.toggle("full",f);b.classList.toggle("target",activeEdition==="ai"&&targets[i]&&i!==12)});
   if(f)msg.textContent="BINGO! "+patternName(currentPattern).toUpperCase()+" COMPLETE! 🎉";
   else if(activeEdition==="ai")msg.textContent=progress.done+" / "+progress.total+" pattern cells completed";
@@ -543,6 +544,7 @@ let stopCalled = null, stopPlayers = null, stopPlayer = null, stopReset = null, 
 let roomCardClaims = {};
 let previousRemoteResetVersion = null;
 let playerNoticeTimer = null;
+let roomCloseHandled = false;
 function showPlayerResetNotice(){
   const notice = $('playerNotice');
   if(!notice) return;
@@ -713,6 +715,8 @@ function stopRoomListeners(){
   stopCalled=stopPlayers=stopCardClaims=stopReset=stopRoomClosed=stopPlayer=stopWinnerClaims=null; stopPattern=stopRound=null; roomCardClaims={}; window.galaxyRoomCardClaims={};
 }
 function handleRoomClosed(){
+  if(roomCloseHandled) return;
+  roomCloseHandled=true;
   const closedRoom=roomCode;
   stopRoomListeners();
   clearSession();
@@ -782,6 +786,7 @@ function normalizeCalledNumbers(value){
   return values.map(Number).filter(function(n){if(!Number.isInteger(n)||n<1||n>75||seen[n])return false;seen[n]=true;return true;});
 }
 function listenRoom(){
+  roomCloseHandled=false;
   if(stopPattern) stopPattern(); if(stopRound) stopRound(); if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopCardClaims) stopCardClaims(); if(stopReset) stopReset(); if(stopRoomClosed) stopRoomClosed(); if(stopWinnerClaims) stopWinnerClaims();
   previousRemoteResetVersion = null;
   roomCardClaims={}; window.galaxyRoomCardClaims={};
@@ -790,10 +795,9 @@ function listenRoom(){
     if(role==='player' && $('offlinePicker') && !$('offlinePicker').classList.contains('hidden')) buildHome();
   });
   stopRoomClosed=onValue(ref(db,`rooms/${roomCode}/roomClosed`),snap=>{
-    if(snap.val()===true){
-      if(role==='player') handleRoomClosed();
-      else if(role==='host') status('Room closed successfully.');
-    }
+    // The roomClosed flag is the single source of truth. Both host and players
+    // must run the same cleanup as soon as Firebase broadcasts true.
+    if(snap.val()===true) handleRoomClosed();
   });
   stopPattern=onValue(ref(db,`rooms/${roomCode}/pattern`),snap=>{currentPattern=snap.val()||"blackout";updatePatternLabels();if(location.hash==="#host")renderHost();else if(/^#card-\d+$/.test(location.hash))render();});
   stopRound=onValue(ref(db,`rooms/${roomCode}/currentRound`),snap=>{currentRound=Number(snap.val()||1);updatePatternLabels();});
@@ -946,7 +950,6 @@ $('createPattern')?.addEventListener('change',()=>{
 });
 $('createRoom').addEventListener('click',createRoom);
 let closingRoomInProgress=false;
-let hostCloseHandled=false;
 $('closeRoom').addEventListener('click',async()=>{
   if(role!=='host'||!roomCode||closingRoomInProgress) return;
   const closingCode=roomCode;
@@ -955,35 +958,23 @@ $('closeRoom').addEventListener('click',async()=>{
   closingRoomInProgress=true;
   const closeButton=$('closeRoom');
   if(closeButton){closeButton.disabled=true;closeButton.textContent='Closing room…';}
-
-  const closeRef=ref(db,`rooms/${closingCode}/roomClosed`);
-  const withTimeout=(promise,ms,label)=>Promise.race([
-    promise,
-    new Promise((_,reject)=>setTimeout(()=>reject(new Error(label+' timed out. Check your internet connection and Firebase Rules.')),ms))
-  ]);
+  status(`Closing room ${closingCode}…`);
 
   try{
-    await withTimeout(set(closeRef,true),10000,'Closing room');
-    const verify=await withTimeout(get(closeRef),7000,'Close confirmation');
-    if(verify.val()!==true) throw new Error('Firebase did not confirm that the room was closed.');
-
-    hostCloseHandled=true;
-    status(`Room ${closingCode} closed successfully. Returning to the lobby…`);
-    handleRoomClosed();
+    // Do not wait for a second read-back. The roomClosed realtime listener
+    // handles the host and every connected player when this write succeeds.
+    const closeRef=ref(db,`rooms/${closingCode}/roomClosed`);
+    await Promise.race([
+      set(closeRef,true),
+      new Promise((_,reject)=>setTimeout(()=>reject(new Error('Firebase did not confirm the close request within 10 seconds. Check the hostUid and roomClosed write rules.')),10000))
+    ]);
+    // The listener normally performs cleanup first. This is a safe fallback
+    // for cases where the local listener callback has not run yet.
+    if(!roomCloseHandled) handleRoomClosed();
   }catch(e){
-    let wasClosed=false;
-    try{
-      const verify=await withTimeout(get(closeRef),4000,'Room status check');
-      wasClosed=verify.val()===true;
-    }catch(checkError){}
-
-    if(wasClosed){
-      hostCloseHandled=true;
-      status(`Room ${closingCode} closed successfully. Returning to the lobby…`);
-      handleRoomClosed();
-      return;
-    }
-
+    // A listener may have received the successful update while the write
+    // promise was timing out; never show an error after the room is closed.
+    if(roomCloseHandled) return;
     closingRoomInProgress=false;
     if(closeButton){closeButton.disabled=false;closeButton.textContent='✖ Close Room';}
     status('Could not close room: '+(e.code?e.code+' — ':'')+e.message);
