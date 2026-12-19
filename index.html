@@ -193,7 +193,7 @@ body{
 
 .winner-name-ready{cursor:pointer;pointer-events:auto;touch-action:manipulation;border:1px solid #fbbf24!important;background:rgba(245,158,11,.18)!important;color:#fde68a!important;font-weight:800!important;padding:7px 10px;border-radius:9px;width:100%;text-align:left;-webkit-tap-highlight-color:rgba(250,204,21,.35)}.winner-name-ready:active{filter:brightness(1.35);transform:scale(.99)}
 </style>
-<meta name="application-version" content="v82-host-click-fix">
+<meta name="application-version" content="v83-player-kick-lobby">
 </head>
 <body>
 <div class="card">
@@ -609,6 +609,7 @@ let roomResetVersion = 0;
 
 let playerNoticeTimer = null;
 let roomCloseHandled = false;
+let playerRemovalHandled=false;
 let closingRoomInProgress = false;
 let closeRoomTimeoutId = null;
 function resetRoomCloseState(){
@@ -659,7 +660,7 @@ async function restoreSession(){
   }else{
     const ps=await get(ref(db,`${base}/players/${uid}`));
     if(!ps.exists()){ clearSession(); return false; }
-    role='player'; window.galaxyOnlineRole='player'; window.galaxyRoomCode=saved.roomCode; roomCode=saved.roomCode; playerCardId=Number(saved.playerCardId||ps.val().cardId||0);
+    role='player'; playerRemovalHandled=false; window.galaxyOnlineRole='player'; window.galaxyRoomCode=saved.roomCode; roomCode=saved.roomCode; playerCardId=Number(saved.playerCardId||ps.val().cardId||0);
     const rvSnap=await get(ref(db,`${base}/resetVersion`)); roomResetVersion=Number(rvSnap.val()||0);
     const savedPlayer=ps.val()||{};
     if(Number(savedPlayer.marksResetVersion)!==roomResetVersion || Number(savedPlayer.marksRound)!==currentRound){
@@ -675,6 +676,7 @@ async function restoreSession(){
     if(stopPlayer) stopPlayer();
     stopPlayer=onValue(ref(db,`${base}/players/${uid}`),snap=>{
       const pl=snap.val();
+      if(!pl){ handlePlayerRemoved(); return; }
       if(pl && pl.cardId && pl.cardId!==playerCardId) playerCardId=pl.cardId;
       if(pl && pl.cardId && cur===pl.cardId && pl.marks){
         const rm=Array.isArray(pl.marks)?pl.marks:Object.keys(pl.marks).sort((a,b)=>Number(a)-Number(b)).map(k=>!!pl.marks[k]);
@@ -796,6 +798,18 @@ function stopRoomListeners(){
   if(stopPattern) stopPattern(); if(stopRound) stopRound(); if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopCardClaims) stopCardClaims(); if(stopReset) stopReset();
   if(stopRoomClosed) stopRoomClosed(); if(stopPlayer) stopPlayer(); if(stopWinnerClaims) stopWinnerClaims();
   stopCalled=stopPlayers=stopCardClaims=stopReset=stopRoomClosed=stopPlayer=stopWinnerClaims=null; stopPattern=stopRound=null; roomCardClaims={}; window.galaxyRoomCardClaims={};
+}
+function handlePlayerRemoved(){
+  if(playerRemovalHandled || role!=='player' || !roomCode) return;
+  playerRemovalHandled=true;
+  const removedRoom=roomCode;
+  stopRoomListeners();
+  clearSession();
+  role=null; window.galaxyOnlineRole=null; window.galaxyCalledNumbers=[]; window.galaxyRoomCode=null; roomCode=null; playerCardId=0;
+  location.hash='';
+  showOnline();
+  status(`You were removed from room ${removedRoom} by the host. You have been returned to the lobby.`);
+  window.scrollTo(0,0);
 }
 function handleRoomClosed(){
   if(roomCloseHandled) return;
@@ -1071,7 +1085,7 @@ async function joinRoom(){
     window.galaxyRoomCode=code;setEdition(joinedEdition,joinedCards);
     const closedSnap=await get(ref(db,`rooms/${code}/roomClosed`));
     if(closedSnap.val()===true){status('This room has been closed by the host. Ask the host to create a new room.');return;}
-    roomCode=code; role='player'; window.galaxyRoomCode=code; window.galaxyOnlineRole='player'; window.galaxyCalledNumbers=[]; playerCardId=0; previousRemoteResetVersion=null;
+    roomCode=code; role='player'; playerRemovalHandled=false; window.galaxyRoomCode=code; window.galaxyOnlineRole='player'; window.galaxyCalledNumbers=[]; playerCardId=0; previousRemoteResetVersion=null;
     if($('playerNotice')) $('playerNotice').classList.add('hidden');
     const joinMarks=new Array(25).fill(false);joinMarks[12]=true;
     await set(ref(db,`rooms/${code}/players/${uid}`),{name:name.slice(0,20),cardId:0,marks:joinMarks,marksRound:currentRound,marksResetVersion:roomResetVersion});
@@ -1081,6 +1095,7 @@ async function joinRoom(){
     if(stopPlayer) stopPlayer();
     stopPlayer=onValue(ref(db,`rooms/${code}/players/${uid}`),snap=>{
       const p=snap.val();
+      if(!p){ handlePlayerRemoved(); return; }
       if(p && p.cardId && p.cardId!==playerCardId){ playerCardId=p.cardId; }
       if(p && p.cardId && typeof marked!=='undefined' && cur===p.cardId && p.marks) {
         const remoteMarks = normalizedPlayerMarks(p.marks);
