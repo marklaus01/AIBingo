@@ -253,14 +253,28 @@ function renderHost(){
     var l=document.createElement("div");l.className="bc l";l.textContent="BINGO".charAt(r);bd.appendChild(l);
     for(var k=1;k<=15;k++){var n=r*15+k,d=document.createElement("div");d.className="bc"+(called.indexOf(n)>=0?" c":"");d.textContent=n;bd.appendChild(d)}
   }
+  // The host only tracks cards that are actively assigned to a player.
+  // A player who joins after drawing has started appears as soon as they claim a card.
+  var activeCardIds=(window.galaxyRoomPlayers||[])
+    .map(function(p){return Number(p && p.cardId)||0})
+    .filter(function(id){return Number.isInteger(id)&&id>=1&&id<=TOTAL});
+  activeCardIds=activeCardIds.filter(function(id,i,arr){return arr.indexOf(id)===i});
   var states=[],winners=[],best=0;
-  for(var i=0;i<TOTAL;i++){var st=cardState(i);st.id=i+1;states.push(st);if(st.bingo)winners.push(pad(i+1));if(st.n>best)best=st.n}
+  activeCardIds.forEach(function(id){
+    var st=cardState(id-1);st.id=id;states.push(st);
+    if(st.bingo)winners.push(pad(id));
+    if(st.n>best)best=st.n;
+  });
   var w=document.getElementById("wins");w.innerHTML="";
   if(winners.length){var b=document.createElement("div");b.className="banner win";b.textContent=(activeEdition==="bikini"?"🌊 EQUAL SIGN WIN: Card ":"🌌 BLACKOUT: Card ")+winners.join(", ");w.appendChild(b)}
-  else if(called.length){
+  else if(called.length && states.length){
     var near=states.filter(function(s){return s.n===best}).map(function(s){return pad(s.id)});
     var b2=document.createElement("div");b2.className="banner near";
     b2.textContent="Closest ("+best+"/25): Card "+near.slice(0,8).join(", ")+(near.length>8?" +"+(near.length-8)+" more":"");w.appendChild(b2);
+  } else if(!states.length){
+    var waiting=document.createElement("div");waiting.className="banner near";
+    waiting.textContent="No cards claimed yet. Player cards will appear here when selected.";
+    w.appendChild(waiting);
   }
   var list=states.slice();
   if(sortMode)list.sort(function(a,b){return (b.bingo-a.bingo)||(b.n-a.n)||(a.id-b.id)});
