@@ -545,6 +545,15 @@ let roomCardClaims = {};
 let previousRemoteResetVersion = null;
 let playerNoticeTimer = null;
 let roomCloseHandled = false;
+let closingRoomInProgress = false;
+let closeRoomTimeoutId = null;
+function resetRoomCloseState(){
+  roomCloseHandled = false;
+  closingRoomInProgress = false;
+  if(closeRoomTimeoutId){ clearTimeout(closeRoomTimeoutId); closeRoomTimeoutId=null; }
+  const btn=$('closeRoom');
+  if(btn){ btn.disabled=false; btn.textContent='✖ Close Room'; }
+}
 function showPlayerResetNotice(){
   const notice = $('playerNotice');
   if(!notice) return;
@@ -559,6 +568,7 @@ function saveSession(){
 }
 function clearSession(){ try{ localStorage.removeItem(SESSION_KEY); }catch(e){} window.galaxyOnlineRole=null; window.galaxyCalledNumbers=[]; }
 async function restoreSession(){
+  resetRoomCloseState();
   let saved;
   try{ saved=JSON.parse(localStorage.getItem(SESSION_KEY)||'null'); }catch(e){ saved=null; }
   if(!saved || !['host','player'].includes(saved.role) || !/^[A-Z0-9]{6}$/.test(saved.roomCode||'')) return false;
@@ -717,6 +727,8 @@ function stopRoomListeners(){
 function handleRoomClosed(){
   if(roomCloseHandled) return;
   roomCloseHandled=true;
+  closingRoomInProgress=false;
+  if(closeRoomTimeoutId){ clearTimeout(closeRoomTimeoutId); closeRoomTimeoutId=null; }
   const closedRoom=roomCode;
   stopRoomListeners();
   clearSession();
@@ -863,6 +875,7 @@ function listenRoom(){
   });
 }
 async function createRoom(){
+  resetRoomCloseState();
   try{
     status('Connecting to Firebase…'); await ensureAuth();
     let code, reserved=false;
@@ -895,6 +908,7 @@ async function createRoom(){
   }catch(e){ status('Could not create room: '+e.message); }
 }
 async function joinRoom(){
+  resetRoomCloseState();
   try{
     const code=$('roomCodeInput').value.trim().toUpperCase();
     const name=$('playerNameInput').value.trim();
@@ -949,7 +963,6 @@ $('createPattern')?.addEventListener('change',()=>{
   if(hint) hint.textContent=`Round 1 winning pattern: ${patternName($('createPattern').value)}. All players will see this pattern.`;
 });
 $('createRoom').addEventListener('click',createRoom);
-let closingRoomInProgress=false;
 $('closeRoom').addEventListener('click',async()=>{
   if(role!=='host'||!roomCode||closingRoomInProgress) return;
   const closingCode=roomCode;
@@ -964,18 +977,27 @@ $('closeRoom').addEventListener('click',async()=>{
     // Do not wait for a second read-back. The roomClosed realtime listener
     // handles the host and every connected player when this write succeeds.
     const closeRef=ref(db,`rooms/${closingCode}/roomClosed`);
-    await Promise.race([
-      set(closeRef,true),
-      new Promise((_,reject)=>setTimeout(()=>reject(new Error('Firebase did not confirm the close request within 10 seconds. Check the hostUid and roomClosed write rules.')),10000))
-    ]);
-    // The listener normally performs cleanup first. This is a safe fallback
-    // for cases where the local listener callback has not run yet.
+    // Bound the wait, but always clear the timer when Firebase resolves.
+    // A timeout does not cancel the underlying write; if it later succeeds,
+    // the roomClosed listener still performs cleanup on every connected client.
+    await new Promise((resolve,reject)=>{
+      closeRoomTimeoutId=setTimeout(()=>{
+        closeRoomTimeoutId=null;
+        reject(new Error('Firebase did not confirm the close request within 10 seconds. Check the hostUid and roomClosed write rules.'));
+      },10000);
+      set(closeRef,true).then(resolve,reject).finally(()=>{
+        if(closeRoomTimeoutId){ clearTimeout(closeRoomTimeoutId); closeRoomTimeoutId=null; }
+      });
+    });
+    // Firebase accepted the close. Clean up locally even if the listener
+    // callback has not run yet; the guard prevents duplicate cleanup.
     if(!roomCloseHandled) handleRoomClosed();
   }catch(e){
     // A listener may have received the successful update while the write
     // promise was timing out; never show an error after the room is closed.
     if(roomCloseHandled) return;
     closingRoomInProgress=false;
+    if(closeRoomTimeoutId){clearTimeout(closeRoomTimeoutId);closeRoomTimeoutId=null;}
     if(closeButton){closeButton.disabled=false;closeButton.textContent='✖ Close Room';}
     status('Could not close room: '+(e.code?e.code+' — ':'')+e.message);
   }
