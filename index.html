@@ -193,7 +193,7 @@ body{
 
 .winner-name-ready{cursor:pointer;pointer-events:auto;touch-action:manipulation;border:1px solid #fbbf24!important;background:rgba(245,158,11,.18)!important;color:#fde68a!important;font-weight:800!important;padding:7px 10px;border-radius:9px;width:100%;text-align:left;-webkit-tap-highlight-color:rgba(250,204,21,.35)}.winner-name-ready:active{filter:brightness(1.35);transform:scale(.99)}
 </style>
-<meta name="application-version" content="v74-create-room-variable-fix">
+<meta name="application-version" content="v79-winner-click-delegation">
 </head>
 <body>
 <div class="card">
@@ -459,6 +459,18 @@ function renderHost(){
   var list=states.slice();
   if(sortMode)list.sort(function(a,b){return (b.bingo-a.bingo)||(b.n-a.n)||(a.id-b.id)});
   var mn=document.getElementById("minis");mn.innerHTML="";
+  // Delegate winner clicks from the stable host-card container. Individual card
+  // buttons are rebuilt by renderHost(), so their handlers must not be relied on.
+  mn.onclick=function(ev){
+    var button=ev.target&&ev.target.closest?ev.target.closest("button[data-announce-uid][data-announce-card]"):null;
+    if(!button||!mn.contains(button))return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    var uid=button.dataset.announceUid;
+    var cardId=Number(button.dataset.announceCard);
+    status("Click received — verifying Bingo for Card "+pad(cardId)+"…");
+    announceVerifiedBingo(uid,cardId);
+  };
   list.forEach(function(st){
     var box=document.createElement("div");box.className="mini"+(st.bingo?" win":"");
     var h=document.createElement("h4");h.innerHTML="<span>CARD "+pad(st.id)+"</span><span>"+st.n+"/25</span>";box.appendChild(h);
@@ -473,11 +485,6 @@ function renderHost(){
       nameLine.setAttribute("aria-label","Verify and announce Bingo for "+(assignedPlayer.name||"Player"));
       nameLine.dataset.announceUid=String(assignedPlayer.uid);
       nameLine.dataset.announceCard=String(Number(st.id));
-      nameLine.onclick=function(ev){
-        ev.preventDefault();ev.stopPropagation();
-        var uid=this.dataset.announceUid,cardId=Number(this.dataset.announceCard);
-        announceVerifiedBingo(uid,cardId);
-      };
     }
     box.appendChild(nameLine);
     var g=document.createElement("div");g.className="mg";
@@ -877,6 +884,7 @@ function officialCardWins(cardId, calledNumbers, pattern){
   return patternWins(marks,pattern);
 }
 async function announceVerifiedBingo(playerUid, expectedCardId){
+  status("Verifying Bingo announcement for Card "+String(expectedCardId).padStart(2,"0")+"…");
   const fail=(message)=>{console.error("[AI Bingo Bingo announcement]",message);alert("BINGO NOT ANNOUNCED\n"+message);};
   if(role!=="host"||!roomCode||!playerUid){fail("Host session, room code, or player ID is missing.");return;}
   try{
