@@ -175,7 +175,7 @@ body{
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition:none!important}}
 
 </style>
-<meta name="application-version" content="v52-ai-pattern-round-join-fix">
+<meta name="application-version" content="v53-pattern-ui-close-room-fix">
 </head>
 <body>
 <div class="card">
@@ -185,7 +185,7 @@ body{
     <section id="onlineWelcome" aria-label="Online multiplayer lobby">
       <div class="rule">✦ ONLINE MULTIPLAYER LOBBY ✦</div>
       <p class="hint">Create a room or join friends playing from anywhere.</p>
-      <div class="legend" style="display:block;text-align:left;margin:10px 0 5px">Selected edition</div><div class="rule" style="padding:12px;border:1px solid #5b3fa8;border-radius:10px;background:#141838">🤖 AI Edition • 50 cards</div><input id="hostEdition" type="hidden" value="ai"><label class="legend" for="createPattern" style="display:block;text-align:left;margin:12px 0 5px">Winning pattern for Round 1</label><select id="createPattern" class="btn blue" style="width:100%;padding:12px;background:#111b3b;color:#fff"><option value="blackout">Blackout</option><option value="line">Straight Line</option><option value="fourCorners">Four Corners</option><option value="x">X Pattern</option><option value="cross">Cross</option><option value="t">T Pattern</option></select><button class="btn blue" id="createRoom" type="button" style="width:100%;margin:8px 0">🎤 Create Host Room</button>
+      <div class="legend" style="display:block;text-align:left;margin:10px 0 5px">Selected edition</div><div class="rule" style="padding:12px;border:1px solid #5b3fa8;border-radius:10px;background:#141838">🤖 AI Edition • 50 cards</div><input id="hostEdition" type="hidden" value="ai"><div class="rule" style="margin-top:14px;padding:12px;border:1px solid #7c3aed;border-radius:12px;background:rgba(20,24,56,.9);text-align:left"><label for="createPattern" style="display:block;font-weight:900;color:#67e8f9;margin-bottom:8px">🎯 CHOOSE WINNING PATTERN — ROUND 1</label><select id="createPattern" aria-label="Choose winning pattern for round 1" class="btn blue" style="display:block;width:100%;min-height:48px;padding:12px;background:#111b3b;color:#fff;border:1px solid #38bdf8"><option value="blackout">Blackout</option><option value="line">Straight Line</option><option value="fourCorners">Four Corners</option><option value="x">X Pattern</option><option value="cross">Cross</option><option value="t">T Pattern</option></select><div id="createPatternHint" style="font-size:12px;color:#b9a7e6;margin-top:7px">All players in this room will play the selected pattern.</div></div><button class="btn blue" id="createRoom" type="button" style="width:100%;margin:8px 0">🎤 Create Host Room</button>
       <div class="man"><input id="roomCodeInput" maxlength="6" placeholder="ROOM CODE" autocomplete="off"><input id="playerNameInput" maxlength="20" placeholder="Your name" autocomplete="nickname"></div>
       <button class="btn blue" id="joinRoom" type="button" style="width:100%">Join Game</button>
       <p id="onlineStatus" class="legend" aria-live="polite">Connect to a room to play online.</p>
@@ -724,8 +724,8 @@ function listenRoom(){
   previousRemoteResetVersion = null;
   stopRoomClosed=onValue(ref(db,`rooms/${roomCode}/roomClosed`),snap=>{
     if(snap.val()===true){
-      if(role==='host') status('This room is closed.');
-      handleRoomClosed();
+      if(role==='player') handleRoomClosed();
+      else if(role==='host') status('Room closed successfully.');
     }
   });
   stopPattern=onValue(ref(db,`rooms/${roomCode}/pattern`),snap=>{currentPattern=snap.val()||"blackout";updatePatternLabels();if(location.hash==="#host")renderHost();else if(/^#card-\d+$/.test(location.hash))render();});
@@ -798,7 +798,9 @@ async function createRoom(){
     }
     if(!reserved) throw new Error('Could not reserve a unique room code. Please try again.');
     const chosenEdition='ai'; // Cosmic and Bikini Bottom are temporarily hidden from room creation.
-    currentPattern=$('createPattern')?.value||'blackout'; currentRound=1;
+    const patternSelect=$('createPattern');
+    if(!patternSelect) throw new Error('Winning pattern selector is missing. Refresh the latest AI Bingo page.');
+    currentPattern=patternSelect.value||'blackout'; currentRound=1;
     let generatedCards=null;
     if(chosenEdition==='ai'){generatedCards=generateAICards();await set(ref(db,`rooms/${code}/generatedCards`),generatedCards);AI_CARDS=generatedCards;}
     await set(ref(db,`rooms/${code}/edition`),chosenEdition);
@@ -865,16 +867,29 @@ async function joinRoom(){
     status(`Joined room ${code}. Choose your Bingo card.`);
   }catch(e){status('Could not join room: '+(e.code?e.code+' — ':'')+e.message);}
 }
+$('createPattern')?.addEventListener('change',()=>{
+  const hint=$('createPatternHint');
+  if(hint) hint.textContent=`Round 1 winning pattern: ${patternName($('createPattern').value)}. All players will see this pattern.`;
+});
 $('createRoom').addEventListener('click',createRoom);
+let closingRoomInProgress=false;
 $('closeRoom').addEventListener('click',async()=>{
-  if(role!=='host'||!roomCode) return;
+  if(role!=='host'||!roomCode||closingRoomInProgress) return;
   const closingCode=roomCode;
   if(!confirm(`Close room ${closingCode}? All connected players will be returned to the main menu, and nobody else will be able to join this room.`)) return;
+  closingRoomInProgress=true;
+  const closeButton=$('closeRoom'); if(closeButton){closeButton.disabled=true;closeButton.textContent='Closing room…';}
   try{
     await set(ref(db,`rooms/${closingCode}/roomClosed`),true);
+    // The host closes its own session here. The roomClosed listener handles players only,
+    // preventing a duplicate teardown race on the host device.
     status(`Room ${closingCode} closed.`);
     handleRoomClosed();
-  }catch(e){status('Could not close room: '+e.message);}
+  }catch(e){
+    status('Could not close room: '+(e.code?e.code+' — ':'')+e.message);
+    closingRoomInProgress=false;
+    if(closeButton){closeButton.disabled=false;closeButton.textContent='✖ Close Room';}
+  }
 });
 $('joinRoom').addEventListener('click',joinRoom);
 
