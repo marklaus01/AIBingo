@@ -244,7 +244,6 @@ body{
     </section>
     <div class="hrow">
       <button class="btn blue" id="draw" type="button">🎱 Draw</button>
-      <button class="btn blue" id="undo" type="button">↩ Undo</button>
       <button class="btn red" id="hreset" type="button">Reset</button>
     </div>
     <div class="board" id="board"></div>
@@ -504,7 +503,7 @@ document.getElementById("draw").addEventListener("click",function(){
     alert("Unable to draw a fair number: "+err.message);
   }
 });
-document.getElementById("undo").addEventListener("click",function(){if(called.length){called.pop();saveCalled();renderHost()}});
+
 document.getElementById("sort").addEventListener("click",function(){sortMode=!sortMode;renderHost()});
 document.getElementById("hreset").addEventListener("click",function(){
   var b=document.getElementById("hreset");
@@ -521,7 +520,7 @@ route();
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getDatabase, ref, get, set, remove, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+import { getDatabase, ref, get, set, update, remove, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
 import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 
 const firebaseConfig = {
@@ -543,6 +542,9 @@ let stopPattern = null, stopRound = null;
 let stopCalled = null, stopPlayers = null, stopPlayer = null, stopReset = null, stopRoomClosed = null, stopWinnerClaims = null, stopCardClaims = null;
 let roomCardClaims = {};
 let previousRemoteResetVersion = null;
+let roomResetVersion = 0;
+let verifiedWinnerWriteInFlight = false;
+let lastVerifiedWinnerPayload = "";
 let playerNoticeTimer = null;
 let roomCloseHandled = false;
 let closingRoomInProgress = false;
@@ -587,13 +589,22 @@ async function restoreSession(){
   if(saved.role==='host'){
     const hs=await get(ref(db,`${base}/hostUid`));
     if(!hs.exists() || hs.val()!==uid){ clearSession(); return false; }
-    role='host'; window.galaxyOnlineRole='host'; window.galaxyRoomCode=saved.roomCode; roomCode=saved.roomCode; playerCardId=0; updatePatternLabels();
+    role='host'; window.galaxyOnlineRole='host'; window.galaxyRoomCode=saved.roomCode; roomCode=saved.roomCode; playerCardId=0;
+    const hostResetSnap=await get(ref(db,`${base}/resetVersion`)); roomResetVersion=Number(hostResetSnap.val()||0);
+    updatePatternLabels();
     $('hostRoomInfo').textContent=`ROOM CODE: ${roomCode} • Share this code with your players`;
     $('hostRoomInfo').classList.remove('hidden');
   }else{
     const ps=await get(ref(db,`${base}/players/${uid}`));
     if(!ps.exists()){ clearSession(); return false; }
-    role='player'; window.galaxyOnlineRole='player'; window.galaxyRoomCode=saved.roomCode; roomCode=saved.roomCode; playerCardId=Number(saved.playerCardId||ps.val().cardId||0); updatePatternLabels();
+    role='player'; window.galaxyOnlineRole='player'; window.galaxyRoomCode=saved.roomCode; roomCode=saved.roomCode; playerCardId=Number(saved.playerCardId||ps.val().cardId||0);
+    const rvSnap=await get(ref(db,`${base}/resetVersion`)); roomResetVersion=Number(rvSnap.val()||0);
+    const savedPlayer=ps.val()||{};
+    if(Number(savedPlayer.marksResetVersion)!==roomResetVersion || Number(savedPlayer.marksRound)!==currentRound){
+      const freshMarks=new Array(25).fill(false); freshMarks[12]=true;
+      await update(ref(db,`${base}/players/${uid}`),{marks:freshMarks,marksRound:currentRound,marksResetVersion:roomResetVersion});
+    }
+    updatePatternLabels();
     $('playerNameInput').value=ps.val().name||'';
     $('roomCodeInput').value=roomCode;
   }
@@ -799,37 +810,66 @@ function normalizeCalledNumbers(value){
 }
 let latestOwnPlayerRecord = null;
 let winnerClaimInFlight = false;
-async function evaluateAndClaimOwnWinner(playerRecord){
-  if(activeEdition!=="ai" || role!=="player" || !roomCode || !uid || !playerRecord) return;
-  const cardId=Number(playerRecord.cardId);
-  if(!Number.isInteger(cardId) || cardId<1 || !playerRecord.marks || !called.length) return;
-  const winMarks=normalizedPlayerMarks(playerRecord.marks);
-  if(winMarks.length!==25) return;
-  winMarks[12]=true; // AI Bingo center is always FREE.
-  if(!patternWins(winMarks,currentPattern)) return;
-  if(winnerClaimInFlight) return;
-  winnerClaimInFlight=true;
+function officialCardWins(cardId, calledNumbers, pattern){
+  if(!Array.isArray(AI_CARDS) || !Number.isInteger(cardId) || cardId<1 || cardId>50) return false;
+  const card=AI_CARDS[cardId-1];
+  if(!Array.isArray(card) || card.length!==25) return false;
+  const calledSet=new Set(normalizeCalledNumbers(calledNumbers));
+  const marks=card.map((n,i)=>i===12 || calledSet.has(Number(n)));
+  marks[12]=true;
+  return patternWins(marks,pattern);
+}
+async function evaluateAndPublishOfficialWinners(){
+  if(role!=="host" || !roomCode || activeEdition!=="ai" || verifiedWinnerWriteInFlight) return;
+  verifiedWinnerWriteInFlight=true;
+  const evaluatingRoom=roomCode;
   try{
-    const claimRef=ref(db,`rooms/${roomCode}/winnerClaims/${uid}`);
-    const result=await runTransaction(claimRef,current=>current===null?{
-      uid:uid,
-      name:playerRecord.name||"Player",
-      cardId:cardId,
-      winningDraw:called.length,
-      lastNumber:called[called.length-1],
-      pattern:currentPattern,
-      round:currentRound,
-      claimedAt:Date.now()
-    }:undefined);
-    if(result.committed){
-      // winnerClaims is observed by the host and every connected player.
-      // The shared listener displays the same announcement on every device.
-    }
+    const base=`rooms/${evaluatingRoom}`;
+    const [playersSnap,claimsSnap,calledSnap,patternSnap,roundSnap,closedSnap,cardsSnap]=await Promise.all([
+      get(ref(db,`${base}/players`)), get(ref(db,`${base}/cardClaims`)),
+      get(ref(db,`${base}/called`)), get(ref(db,`${base}/pattern`)),
+      get(ref(db,`${base}/currentRound`)), get(ref(db,`${base}/roomClosed`)),
+      get(ref(db,`${base}/generatedCards`))
+    ]);
+    if(roomCode!==evaluatingRoom || role!=="host" || closedSnap.val()===true) return;
+    const officialCards=cardsSnap.val();
+    if(!Array.isArray(officialCards) || officialCards.length!==50) return;
+    AI_CARDS=officialCards;
+    const players=playersSnap.val()||{}, cardClaims=claimsSnap.val()||{};
+    const officialCalled=normalizeCalledNumbers(calledSnap.val());
+    const pattern=patternSnap.val()||"blackout";
+    const round=Number(roundSnap.val()||1);
+    const winners=[];
+    Object.entries(players).forEach(([playerUid,player])=>{
+      if(!player || !player.cardId) return;
+      const cardId=Number(player.cardId);
+      if(!Number.isInteger(cardId)||cardId<1||cardId>50) return;
+      if(cardClaims[String(cardId)]!==playerUid) return;
+      if(officialCardWins(cardId,officialCalled,pattern)){
+        winners.push({uid:playerUid,name:String(player.name||"Player").slice(0,20),cardId,winningDraw:officialCalled.length,lastNumber:officialCalled[officialCalled.length-1]||0,pattern,round});
+      }
+    });
+    // All winners are calculated from the same authoritative draw snapshot.
+    const payload={round,pattern,calledCount:officialCalled.length,winners};
+    const signature=JSON.stringify(payload);
+    if(signature===lastVerifiedWinnerPayload) return;
+    lastVerifiedWinnerPayload=signature;
+    await set(ref(db,`${base}/winners`),winners.length?payload:null);
   }catch(err){
-    status("Winner announcement failed: "+err.message);
+    status("Winner verification failed: "+err.message);
   }finally{
-    winnerClaimInFlight=false;
+    verifiedWinnerWriteInFlight=false;
   }
+}
+function displayVerifiedWinners(result){
+  const el=$("blackoutBroadcast");
+  if(!el)return;
+  const list=result && Array.isArray(result.winners)?result.winners:[];
+  if(!list.length){el.classList.add("hidden");el.textContent="";el.removeAttribute("aria-label");return;}
+  const names=list.map(c=>`${c.name} • CARD ${String(c.cardId).padStart(2,"0")}`);
+  const heading=list.length>1?"🏆 MULTIPLE BINGO WINNERS!":"🏆 BINGO WINNER!";
+  el.textContent=`${heading} ${names.join("  |  ")} • ${patternName(result.pattern||currentPattern).toUpperCase()} • ROUND ${Number(result.round||currentRound)}`;
+  el.classList.remove("hidden");el.setAttribute("role","alert");el.setAttribute("aria-live","assertive");el.setAttribute("aria-atomic","true");el.setAttribute("aria-label",el.textContent);
 }
 function listenRoom(){
   roomCloseHandled=false;
@@ -847,18 +887,10 @@ function listenRoom(){
     // must run the same cleanup as soon as Firebase broadcasts true.
     if(snap.val()===true) handleRoomClosed();
   });
-  stopPattern=onValue(ref(db,`rooms/${roomCode}/pattern`),snap=>{currentPattern=snap.val()||"blackout";updatePatternLabels();if(location.hash==="#host")renderHost();else if(/^#card-\d+$/.test(location.hash))render();if(latestOwnPlayerRecord)evaluateAndClaimOwnWinner(latestOwnPlayerRecord);});
-  stopRound=onValue(ref(db,`rooms/${roomCode}/currentRound`),snap=>{currentRound=Number(snap.val()||1);updatePatternLabels();if(latestOwnPlayerRecord)evaluateAndClaimOwnWinner(latestOwnPlayerRecord);});
-  stopWinnerClaims=onValue(ref(db,`rooms/${roomCode}/winnerClaims`),snap=>{
-    const claims=snap.val()||{};
-    if(activeEdition==="ai"){
-      displayOfficialWinners(claims);
-      const winners=Object.values(claims).filter(c=>c&&c.name&&Number(c.cardId)>0);
-      if(winners.length&&role==="host"){
-        const labels=winners.map(c=>`${c.name} (Card ${String(c.cardId).padStart(2,"0")})`);
-        status(`🏆 Winner notification sent to this room: ${labels.join(", ")}.`);
-      }
-    }
+  stopPattern=onValue(ref(db,`rooms/${roomCode}/pattern`),snap=>{currentPattern=snap.val()||"blackout";updatePatternLabels();if(location.hash==="#host")renderHost();else if(/^#card-\d+$/.test(location.hash))render();if(role==="host")evaluateAndPublishOfficialWinners();});
+  stopRound=onValue(ref(db,`rooms/${roomCode}/currentRound`),snap=>{currentRound=Number(snap.val()||1);updatePatternLabels();if(role==="host")evaluateAndPublishOfficialWinners();});
+  stopWinnerClaims=onValue(ref(db,`rooms/${roomCode}/winners`),snap=>{
+    if(activeEdition==="ai") displayVerifiedWinners(snap.val());
   });
   stopCalled=onValue(ref(db,`rooms/${roomCode}/called`),snap=>{
     // Realtime Database represents an empty array as null. Treat null as an
@@ -869,7 +901,7 @@ function listenRoom(){
     if(location.hash==='#host') renderHost();
     window.galaxyCalledNumbers=called.slice();
       updatePlayerDrawHistory(called);
-    if(role==="player" && latestOwnPlayerRecord) evaluateAndClaimOwnWinner(latestOwnPlayerRecord);
+    if(role==="host")evaluateAndPublishOfficialWinners();
     const last=called.length?called[called.length-1]:0;
     if($('playerLive')) {
       $('playerLive').classList.toggle('hidden',!roomCode||role!=='player');
@@ -883,6 +915,7 @@ function listenRoom(){
   if(stopReset) stopReset();
   stopReset=onValue(ref(db,`rooms/${roomCode}/resetVersion`),snap=>{
     const version=Number(snap.val()||0);
+    roomResetVersion=version;
     if(previousRemoteResetVersion!==null && version>previousRemoteResetVersion && role==='player'){
       // Reset the player's local card marks and draw display when the host starts a new round.
       marked = new Array(25).fill(false);
@@ -909,6 +942,7 @@ function listenRoom(){
     updateBlackoutBroadcast(players);
     if($('hostPlayers')) $('hostPlayers').textContent=role==='host'?`PLAYERS (${entries.length}): `+entries.map(p=>(p.name||'Player')+(p.cardId?` (Card ${String(p.cardId).padStart(2,'0')})`:' (No card selected)')).join(' • '):'';
     if(role==='host' && location.hash==='#host') renderHost();
+    if(role==='host') evaluateAndPublishOfficialWinners();
   });
 }
 async function createRoom(){
@@ -927,17 +961,17 @@ async function createRoom(){
     if(!patternSelect) throw new Error('Winning pattern selector is missing. Refresh the latest AI Bingo page.');
     currentPattern=patternSelect.value||'blackout'; currentRound=1;
     let generatedCards=null;
-    if(chosenEdition==='ai'){generatedCards=generateAICards();await set(ref(db,`rooms/${code}/generatedCards`),generatedCards);AI_CARDS=generatedCards;}
-    await set(ref(db,`rooms/${code}/edition`),chosenEdition);
-    await set(ref(db,`rooms/${code}/pattern`),currentPattern);
-    await set(ref(db,`rooms/${code}/currentRound`),currentRound);
+    if(chosenEdition==='ai'){generatedCards=generateAICards();AI_CARDS=generatedCards;}
+    const initialRoomData={
+      edition:chosenEdition, generatedCards:generatedCards, pattern:currentPattern,
+      currentRound:1, called:[], resetVersion:0, roomClosed:false,
+      winners:null, cardClaims:null, players:null
+    };
+    await update(ref(db,`rooms/${code}`),initialRoomData);
+    roomResetVersion=0; lastVerifiedWinnerPayload="";
     updatePatternLabels();
     window.galaxyRoomCode=code;setEdition(chosenEdition,generatedCards);
     called=[]; saveCalled(); window.galaxyCalledNumbers=[];
-    await set(ref(db,`rooms/${code}/called`),[]);
-    await set(ref(db,`rooms/${code}/resetVersion`),0);
-    await set(ref(db,`rooms/${code}/roomClosed`),false);
-    await set(ref(db,`rooms/${code}/winnerClaims`),null);
     role='host'; window.galaxyOnlineRole='host'; window.galaxyRoomCode=code; window.galaxyCalledNumbers=[]; roomCode=code; called=[]; saveCalled(); saveSession();
     $('hostRoomInfo').textContent=`ROOM CODE: ${code} • Share this code with your players`;
     $('hostRoomInfo').classList.remove('hidden');
@@ -957,7 +991,8 @@ async function joinRoom(){
     const editionSnap=await get(ref(db,`rooms/${code}/edition`));
     const joinedEdition=editionSnap.val()||'cosmic';
     const patternSnap=await get(ref(db,`rooms/${code}/pattern`));currentPattern=patternSnap.val()||'blackout';
-    const roundSnap=await get(ref(db,`rooms/${code}/currentRound`));currentRound=Number(roundSnap.val()||1);updatePatternLabels();
+    const roundSnap=await get(ref(db,`rooms/${code}/currentRound`));currentRound=Number(roundSnap.val()||1);
+    const resetSnap=await get(ref(db,`rooms/${code}/resetVersion`));roomResetVersion=Number(resetSnap.val()||0);updatePatternLabels();
     let joinedCards=null;
     if(joinedEdition==='ai'){const cardsSnap=await get(ref(db,`rooms/${code}/generatedCards`));joinedCards=cardsSnap.val();if(!Array.isArray(joinedCards)||joinedCards.length!==50)throw new Error('AI card set is missing or invalid. Ask the host to recreate the room.');AI_CARDS=joinedCards;}
     window.galaxyRoomCode=code;setEdition(joinedEdition,joinedCards);
@@ -966,7 +1001,7 @@ async function joinRoom(){
     roomCode=code; role='player'; window.galaxyRoomCode=code; window.galaxyOnlineRole='player'; window.galaxyCalledNumbers=[]; playerCardId=0; previousRemoteResetVersion=null;
     if($('playerNotice')) $('playerNotice').classList.add('hidden');
     const joinMarks=new Array(25).fill(false);joinMarks[12]=true;
-    await set(ref(db,`rooms/${code}/players/${uid}`),{name:name.slice(0,20),cardId:0,marks:joinMarks});
+    await set(ref(db,`rooms/${code}/players/${uid}`),{name:name.slice(0,20),cardId:0,marks:joinMarks,marksRound:currentRound,marksResetVersion:roomResetVersion});
     saveSession();
     if($('playerLive')) $('playerLive').classList.remove('hidden');
     listenRoom();
@@ -1060,7 +1095,9 @@ $('pick').addEventListener('click',async e=>{
     await set(ref(db,`rooms/${roomCode}/players/${uid}`),{
       name:$('playerNameInput').value.trim().slice(0,20) || 'Player',
       cardId:id,
-      marks:initialMarks
+      marks:initialMarks,
+      marksRound:currentRound,
+      marksResetVersion:roomResetVersion
     });
     // Release the old card only after the new assignment is safely saved.
     if(previousCard>=1 && previousCard<=TOTAL && previousCard!==id){
@@ -1080,7 +1117,14 @@ $('pick').addEventListener('click',async e=>{
 },true);
 // Persist a player's own manual marks, never the host's called-number state.
 const originalSave=window.save;
-window.save=function(n,m){ originalSave(n,m); if(role==='player'&&roomCode&&uid&&n===playerCardId){ set(ref(db,`rooms/${roomCode}/players/${uid}/marks`),m).catch(e=>status('Mark sync failed: '+e.message)); } };
+window.save=function(n,m){
+  originalSave(n,m);
+  if(role==='player'&&roomCode&&uid&&n===playerCardId){
+    const clean=normalizedPlayerMarks(m); clean[12]=true;
+    update(ref(db,`rooms/${roomCode}/players/${uid}`),{marks:clean,marksRound:currentRound,marksResetVersion:roomResetVersion})
+      .catch(e=>status('Mark sync failed: '+e.message));
+  }
+};
 // Every successful call (random draw OR manual call) is written to Firebase.
 // The event is emitted by the shared callNum function, so both host controls use the same sync path.
 window.addEventListener('galaxy-host-called',async()=>{
@@ -1090,7 +1134,6 @@ window.addEventListener('galaxy-host-called',async()=>{
     status(`Number ${called[called.length-1]} called and synced to the room.`);
   }catch(e){ status('Draw sync failed: '+e.message); }
 });
-$('undo').addEventListener('click',()=>{if(role==='host'&&roomCode)set(ref(db,`rooms/${roomCode}/called`),called).catch(e=>status(e.message));});
 window.addEventListener('galaxy-host-reset-confirmed',async()=>{
   if(role!=='host'||!roomCode) return;
   try{
@@ -1101,15 +1144,20 @@ window.addEventListener('galaxy-host-reset-confirmed',async()=>{
     const nextPattern=keys[Number(choice)-1];
     if(!nextPattern){const prior=await get(ref(db,`rooms/${roomCode}/called`));const priorCalls=prior.val();called=Array.isArray(priorCalls)?priorCalls:[];saveCalled();renderHost();status('Invalid pattern. The current round was kept.');return;}
     currentRound+=1;currentPattern=nextPattern;
-    await set(ref(db,`rooms/${roomCode}/pattern`),currentPattern);
-    await set(ref(db,`rooms/${roomCode}/currentRound`),currentRound);
     updatePatternLabels();
-    await set(ref(db,`rooms/${roomCode}/called`),[]);
-    await set(ref(db,`rooms/${roomCode}/winnerClaims`),null);
-    await set(ref(db,`rooms/${roomCode}/winnerClaim`),null);
-    const result=await runTransaction(ref(db,`rooms/${roomCode}/resetVersion`),v=>(Number(v)||0)+1);
-    if(!result.committed) throw new Error('Reset version update was not committed.');
-    status('Round reset. Connected players have been notified.');
+    const nextResetVersion=roomResetVersion+1;
+    await update(ref(db,`rooms/${roomCode}`),{
+      pattern:currentPattern,
+      currentRound:currentRound,
+      called:[],
+      winners:null,
+      resetVersion:nextResetVersion
+    });
+    roomResetVersion=nextResetVersion;
+    lastVerifiedWinnerPayload="";
+    called=[]; saveCalled(); window.galaxyCalledNumbers=[];
+    renderHost();
+    status('Round reset. All players will start with clear marks.');
   }catch(e){status('Reset sync failed: '+e.message);}
 });
 // Start in the requested screen when a route is present; otherwise show the online lobby.
