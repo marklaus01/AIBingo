@@ -170,6 +170,7 @@ body{
 .recent{color:#dffaff;background:rgba(7,28,55,.82);border-color:rgba(56,232,255,.22);}
 .mini{background:rgba(9,21,45,.9);border-color:rgba(110,170,255,.2);}
 .mini.win{border-color:var(--win);}
+.mini button:disabled{opacity:.48;cursor:not-allowed;filter:grayscale(.5)}
 .mg i{background:#172c4c;color:#c6d6f0;}
 .mg i.m{background:linear-gradient(135deg,#087d91,#6751c9);color:white;}
 .mg i.w{background:var(--win);color:#05261a;}
@@ -187,7 +188,7 @@ body{
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition:none!important}}
 
 </style>
-<meta name="application-version" content="v55-live-card-availability-indicators">
+<meta name="application-version" content="v70-host-verified-manual-bingo">
 </head>
 <body>
 <div class="card">
@@ -414,9 +415,16 @@ function saveCalled(){try{localStorage.setItem(HK,JSON.stringify(called))}catch(
 function letterOf(n){return "BINGO".charAt(Math.floor((n-1)/15))}
 function cardState(idx){
   var rows=CARDS[idx],m=[];
-  for(var r=0;r<5;r++)for(var c=0;c<5;c++)m.push(activeEdition==="ai"&&r===2&&c===2?true:called.indexOf(rows[r][c])>=0);
+  var player=(window.galaxyRoomPlayers||[]).find(function(p){return Number(p&&p.cardId)===idx+1;});
+  var manual=player?normalizedHostMarks(player.marks):[];
+  for(var r=0;r<5;r++)for(var c=0;c<5;c++)m.push(activeEdition==="ai"&&r===2&&c===2?true:!!manual[r*5+c]);
   var n=m.filter(Boolean).length;
   return{rows:rows,m:m,n:n,bingo:activeEdition==="ai"?patternWins(m,currentPattern):(activeEdition==="bikini"?[5,6,7,8,9,15,16,17,18,19].every(i=>m[i]):n===25)};
+}
+function normalizedHostMarks(value){
+  if(Array.isArray(value))return Array.from({length:25},(_,i)=>value[i]===true||value[i]===1);
+  if(value&&typeof value==="object")return Array.from({length:25},(_,i)=>value[i]===true||value[i]===1);
+  return new Array(25).fill(false);
 }
 function renderHost(){
   var last=called.length?called[called.length-1]:0;
@@ -453,7 +461,16 @@ function renderHost(){
     var nameLine=document.createElement("div");nameLine.className="player-name"+(assigned.length?"":" empty");nameLine.textContent=assigned.length?"👤 "+assigned.join(" • "):"";box.appendChild(nameLine);
     var g=document.createElement("div");g.className="mg";
     for(var j=0;j<25;j++){var c=document.createElement("i");c.textContent=activeEdition==="ai"&&j===12?"⭐":st.rows[Math.floor(j/5)][j%5];c.className=st.bingo?"w":(st.m[j]?"m":"");g.appendChild(c)}
-    box.appendChild(g);mn.appendChild(box);
+    box.appendChild(g);
+    var assignedPlayer=(window.galaxyRoomPlayers||[]).find(function(p){return Number(p.cardId)===st.id;});
+    if(activeEdition==="ai"&&assignedPlayer){
+      var eligible=patternWins(st.m,currentPattern);
+      var announce=document.createElement("button");announce.type="button";announce.className="btn blue";announce.style.cssText="width:100%;margin-top:7px;padding:9px;font-size:12px";
+      announce.textContent=eligible?"🏆 ANNOUNCE BINGO":"NOT ELIGIBLE YET";announce.disabled=!eligible;
+      announce.addEventListener("click",function(){window.dispatchEvent(new CustomEvent("galaxy-host-announce-bingo",{detail:{playerUid:assignedPlayer.uid,cardId:st.id}}));});
+      box.appendChild(announce);
+    }
+    mn.appendChild(box);
   });
   document.getElementById("sort").textContent="Sort: "+(sortMode?"most marked first":"card number");
   document.getElementById("hreset").textContent="Reset";resetArm=false;
@@ -543,8 +560,7 @@ let stopCalled = null, stopPlayers = null, stopPlayer = null, stopReset = null, 
 let roomCardClaims = {};
 let previousRemoteResetVersion = null;
 let roomResetVersion = 0;
-let verifiedWinnerWriteInFlight = false;
-let lastVerifiedWinnerPayload = "";
+
 let playerNoticeTimer = null;
 let roomCloseHandled = false;
 let closingRoomInProgress = false;
@@ -819,47 +835,34 @@ function officialCardWins(cardId, calledNumbers, pattern){
   marks[12]=true;
   return patternWins(marks,pattern);
 }
-async function evaluateAndPublishOfficialWinners(){
-  if(role!=="host" || !roomCode || activeEdition!=="ai" || verifiedWinnerWriteInFlight) return;
-  verifiedWinnerWriteInFlight=true;
-  const evaluatingRoom=roomCode;
+async function announceVerifiedBingo(playerUid, expectedCardId){
+  if(role!=="host"||!roomCode||!playerUid)return;
   try{
-    const base=`rooms/${evaluatingRoom}`;
+    const base=`rooms/${roomCode}`;
     const [playersSnap,claimsSnap,calledSnap,patternSnap,roundSnap,closedSnap,cardsSnap]=await Promise.all([
-      get(ref(db,`${base}/players`)), get(ref(db,`${base}/cardClaims`)),
-      get(ref(db,`${base}/called`)), get(ref(db,`${base}/pattern`)),
-      get(ref(db,`${base}/currentRound`)), get(ref(db,`${base}/roomClosed`)),
-      get(ref(db,`${base}/generatedCards`))
+      get(ref(db,`${base}/players`)),get(ref(db,`${base}/cardClaims`)),get(ref(db,`${base}/called`)),
+      get(ref(db,`${base}/pattern`)),get(ref(db,`${base}/currentRound`)),get(ref(db,`${base}/roomClosed`)),get(ref(db,`${base}/generatedCards`))
     ]);
-    if(roomCode!==evaluatingRoom || role!=="host" || closedSnap.val()===true) return;
-    const officialCards=cardsSnap.val();
-    if(!Array.isArray(officialCards) || officialCards.length!==50) return;
-    AI_CARDS=officialCards;
-    const players=playersSnap.val()||{}, cardClaims=claimsSnap.val()||{};
-    const officialCalled=normalizeCalledNumbers(calledSnap.val());
-    const pattern=patternSnap.val()||"blackout";
-    const round=Number(roundSnap.val()||1);
-    const winners=[];
-    Object.entries(players).forEach(([playerUid,player])=>{
-      if(!player || !player.cardId) return;
-      const cardId=Number(player.cardId);
-      if(!Number.isInteger(cardId)||cardId<1||cardId>50) return;
-      if(cardClaims[String(cardId)]!==playerUid) return;
-      if(officialCardWins(cardId,officialCalled,pattern)){
-        winners.push({uid:playerUid,name:String(player.name||"Player").slice(0,20),cardId,winningDraw:officialCalled.length,lastNumber:officialCalled[officialCalled.length-1]||0,pattern,round});
-      }
-    });
-    // All winners are calculated from the same authoritative draw snapshot.
-    const payload={round,pattern,calledCount:officialCalled.length,winners};
-    const signature=JSON.stringify(payload);
-    if(signature===lastVerifiedWinnerPayload) return;
-    lastVerifiedWinnerPayload=signature;
-    await set(ref(db,`${base}/winners`),winners.length?payload:null);
-  }catch(err){
-    status("Winner verification failed: "+err.message);
-  }finally{
-    verifiedWinnerWriteInFlight=false;
-  }
+    if(closedSnap.val()===true)throw new Error("Room is closed.");
+    const player=(playersSnap.val()||{})[playerUid];
+    const cardId=Number(player&&player.cardId),pattern=patternSnap.val()||"blackout",round=Number(roundSnap.val()||1);
+    if(!player||cardId!==Number(expectedCardId)||cardId<1||cardId>50)throw new Error("Player card assignment changed. Refresh the host view.");
+    if((claimsSnap.val()||{})[String(cardId)]!==playerUid)throw new Error("Card ownership could not be verified.");
+    const resetSnap=await get(ref(db,`${base}/resetVersion`));
+    if(Number(player.marksRound)!==round||Number(player.marksResetVersion)!==Number(resetSnap.val()||0))throw new Error("Player marks are from an old round.");
+    const cards=cardsSnap.val();if(!Array.isArray(cards)||cards.length!==50)throw new Error("Official room cards are missing.");
+    AI_CARDS=cards;
+    const card=cards[cardId-1];if(!Array.isArray(card)||card.length!==25)throw new Error("Official card is invalid.");
+    const manual=normalizedPlayerMarks(player.marks),calledSet=new Set(normalizeCalledNumbers(calledSnap.val()));
+    const valid=card.map((n,i)=>i===12||(manual[i]===true&&calledSet.has(Number(n))));
+    if(!patternWins(valid,pattern))throw new Error("Bingo conditions are not satisfied: every required number must be called and manually marked.");
+    const winner={uid:playerUid,name:String(player.name||"Player").slice(0,20),cardId,pattern,round,verifiedAt:Date.now()};
+    const existing=(await get(ref(db,`${base}/winners`))).val();
+    const winners=existing&&existing.round===round&&existing.pattern===pattern&&Array.isArray(existing.winners)?existing.winners:[];
+    if(!winners.some(w=>w.uid===playerUid))winners.push(winner);
+    await set(ref(db,`${base}/winners`),{round,pattern,winners,verifiedAt:Date.now()});
+    status(`Bingo announced for ${winner.name}, Card ${cardId}.`);
+  }catch(err){status("Bingo not announced: "+err.message);}
 }
 function displayVerifiedWinners(result){
   const el=$("blackoutBroadcast");
@@ -871,6 +874,9 @@ function displayVerifiedWinners(result){
   el.textContent=`${heading} ${names.join("  |  ")} • ${patternName(result.pattern||currentPattern).toUpperCase()} • ROUND ${Number(result.round||currentRound)}`;
   el.classList.remove("hidden");el.setAttribute("role","alert");el.setAttribute("aria-live","assertive");el.setAttribute("aria-atomic","true");el.setAttribute("aria-label",el.textContent);
 }
+window.addEventListener("galaxy-host-announce-bingo",event=>{
+  const d=event.detail||{};announceVerifiedBingo(d.playerUid,Number(d.cardId));
+});
 function listenRoom(){
   roomCloseHandled=false;
   latestOwnPlayerRecord=null;
@@ -887,8 +893,8 @@ function listenRoom(){
     // must run the same cleanup as soon as Firebase broadcasts true.
     if(snap.val()===true) handleRoomClosed();
   });
-  stopPattern=onValue(ref(db,`rooms/${roomCode}/pattern`),snap=>{currentPattern=snap.val()||"blackout";updatePatternLabels();if(location.hash==="#host")renderHost();else if(/^#card-\d+$/.test(location.hash))render();if(role==="host")evaluateAndPublishOfficialWinners();});
-  stopRound=onValue(ref(db,`rooms/${roomCode}/currentRound`),snap=>{currentRound=Number(snap.val()||1);updatePatternLabels();if(role==="host")evaluateAndPublishOfficialWinners();});
+  stopPattern=onValue(ref(db,`rooms/${roomCode}/pattern`),snap=>{currentPattern=snap.val()||"blackout";updatePatternLabels();if(location.hash==="#host")renderHost();else if(/^#card-\d+$/.test(location.hash))render();if(role==="host")renderHost();});
+  stopRound=onValue(ref(db,`rooms/${roomCode}/currentRound`),snap=>{currentRound=Number(snap.val()||1);updatePatternLabels();if(role==="host")renderHost();});
   stopWinnerClaims=onValue(ref(db,`rooms/${roomCode}/winners`),snap=>{
     if(activeEdition==="ai") displayVerifiedWinners(snap.val());
   });
@@ -901,7 +907,7 @@ function listenRoom(){
     if(location.hash==='#host') renderHost();
     window.galaxyCalledNumbers=called.slice();
       updatePlayerDrawHistory(called);
-    if(role==="host")evaluateAndPublishOfficialWinners();
+    if(role==="host")renderHost();
     const last=called.length?called[called.length-1]:0;
     if($('playerLive')) {
       $('playerLive').classList.toggle('hidden',!roomCode||role!=='player');
@@ -937,12 +943,12 @@ function listenRoom(){
   });
   stopPlayers=onValue(ref(db,`rooms/${roomCode}/players`),snap=>{
     const players=snap.val()||{};
-    const entries=Object.values(players);
+    const entries=Object.entries(players).map(([playerUid,p])=>({...p,uid:playerUid}));
     window.galaxyRoomPlayers=entries;
     updateBlackoutBroadcast(players);
     if($('hostPlayers')) $('hostPlayers').textContent=role==='host'?`PLAYERS (${entries.length}): `+entries.map(p=>(p.name||'Player')+(p.cardId?` (Card ${String(p.cardId).padStart(2,'0')})`:' (No card selected)')).join(' • '):'';
     if(role==='host' && location.hash==='#host') renderHost();
-    if(role==='host') evaluateAndPublishOfficialWinners();
+    if(role==='host') renderHost();
   });
 }
 async function createRoom(){
@@ -964,7 +970,7 @@ async function createRoom(){
     if(chosenEdition==='ai'){generatedCards=generateAICards();AI_CARDS=generatedCards;}
     const initialRoomData={
       edition:chosenEdition, generatedCards:generatedCards, pattern:currentPattern,
-      currentRound:1, called:[], resetVersion:0, roomClosed:false,
+      currentRound:1, called:[], calledMap:null, playerMarks:null, resetVersion:0, roomClosed:false,
       winners:null, cardClaims:null, players:null
     };
     await update(ref(db,`rooms/${code}`),initialRoomData);
@@ -1121,7 +1127,12 @@ window.save=function(n,m){
   originalSave(n,m);
   if(role==='player'&&roomCode&&uid&&n===playerCardId){
     const clean=normalizedPlayerMarks(m); clean[12]=true;
-    update(ref(db,`rooms/${roomCode}/players/${uid}`),{marks:clean,marksRound:currentRound,marksResetVersion:roomResetVersion})
+    update(ref(db,`rooms/${roomCode}`),{
+      [`players/${uid}/marks`]:clean,
+      [`players/${uid}/marksRound`]:currentRound,
+      [`players/${uid}/marksResetVersion`]:roomResetVersion,
+      [`playerMarks/${uid}`]:Object.fromEntries(clean.map((v,i)=>[String((window.CARDS&&window.CARDS[n-1]&&window.CARDS[n-1][Math.floor(i/5)]&&window.CARDS[n-1][Math.floor(i/5)][i%5])||0),!!v]).filter(([number,value])=>Number(number)>0&&value))
+    })
       .catch(e=>status('Mark sync failed: '+e.message));
   }
 };
@@ -1130,7 +1141,7 @@ window.save=function(n,m){
 window.addEventListener('galaxy-host-called',async()=>{
   if(role!=='host'||!roomCode){ status('Draw was not synced: no active host room.'); return; }
   try{
-    await set(ref(db,`rooms/${roomCode}/called`),called.slice());
+    await update(ref(db,`rooms/${roomCode}`),{called:called.slice(),calledMap:Object.fromEntries(called.map(n=>[String(n),true]))});
     status(`Number ${called[called.length-1]} called and synced to the room.`);
   }catch(e){ status('Draw sync failed: '+e.message); }
 });
@@ -1150,6 +1161,8 @@ window.addEventListener('galaxy-host-reset-confirmed',async()=>{
       pattern:currentPattern,
       currentRound:currentRound,
       called:[],
+      calledMap:null,
+      playerMarks:null,
       winners:null,
       resetVersion:nextResetVersion
     });
