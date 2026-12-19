@@ -473,12 +473,11 @@ function renderHost(){
       nameLine.setAttribute("aria-label","Verify and announce Bingo for "+(assignedPlayer.name||"Player"));
       nameLine.dataset.announceUid=String(assignedPlayer.uid);
       nameLine.dataset.announceCard=String(Number(st.id));
-      nameLine.addEventListener("click",function(ev){
+      nameLine.onclick=function(ev){
         ev.preventDefault();ev.stopPropagation();
-        var uid=nameLine.dataset.announceUid,cardId=Number(nameLine.dataset.announceCard);
-        status("Checking Bingo for "+String(assignedPlayer.name||"Player")+"…");
+        var uid=this.dataset.announceUid,cardId=Number(this.dataset.announceCard);
         announceVerifiedBingo(uid,cardId);
-      });
+      };
     }
     box.appendChild(nameLine);
     var g=document.createElement("div");g.className="mg";
@@ -878,33 +877,43 @@ function officialCardWins(cardId, calledNumbers, pattern){
   return patternWins(marks,pattern);
 }
 async function announceVerifiedBingo(playerUid, expectedCardId){
-  if(role!=="host"||!roomCode||!playerUid){status("Bingo not announced: host session or player information is missing.");return;}
+  const fail=(message)=>{console.error("[AI Bingo Bingo announcement]",message);alert("BINGO NOT ANNOUNCED\n"+message);};
+  if(role!=="host"||!roomCode||!playerUid){fail("Host session, room code, or player ID is missing.");return;}
   try{
     const base=`rooms/${roomCode}`;
-    const [playersSnap,claimsSnap,calledSnap,patternSnap,roundSnap,closedSnap,cardsSnap]=await Promise.all([
+    const [playersSnap,claimsSnap,calledSnap,patternSnap,roundSnap,closedSnap,cardsSnap,resetSnap]=await Promise.all([
       get(ref(db,`${base}/players`)),get(ref(db,`${base}/cardClaims`)),get(ref(db,`${base}/called`)),
-      get(ref(db,`${base}/pattern`)),get(ref(db,`${base}/currentRound`)),get(ref(db,`${base}/roomClosed`)),get(ref(db,`${base}/generatedCards`))
+      get(ref(db,`${base}/pattern`)),get(ref(db,`${base}/currentRound`)),get(ref(db,`${base}/roomClosed`)),
+      get(ref(db,`${base}/generatedCards`)),get(ref(db,`${base}/resetVersion`))
     ]);
     if(closedSnap.val()===true)throw new Error("Room is closed.");
     const player=(playersSnap.val()||{})[playerUid];
-    const cardId=Number(player&&player.cardId),pattern=patternSnap.val()||"blackout",round=Number(roundSnap.val()||1);
-    if(!player||cardId!==Number(expectedCardId)||cardId<1||cardId>50)throw new Error("Player card assignment changed. Refresh the host view.");
-    if((claimsSnap.val()||{})[String(cardId)]!==playerUid)throw new Error("Card ownership could not be verified.");
-    const resetSnap=await get(ref(db,`${base}/resetVersion`));
-    if(Number(player.marksRound)!==round||Number(player.marksResetVersion)!==Number(resetSnap.val()||0))throw new Error("Player marks are from an old round.");
-    const cards=cardsSnap.val();if(!Array.isArray(cards)||cards.length!==50)throw new Error("Official room cards are missing.");
-    AI_CARDS=cards;
-    const card=cards[cardId-1];if(!Array.isArray(card)||card.length!==25)throw new Error("Official card is invalid.");
+    if(!player)throw new Error("Player record was not found in Firebase.");
+    const cardId=Number(player.cardId),pattern=patternSnap.val()||"blackout",round=Number(roundSnap.val()||1);
+    if(cardId!==Number(expectedCardId)||cardId<1||cardId>50)throw new Error("Player card assignment does not match the host card.");
+    if((claimsSnap.val()||{})[String(cardId)]!==playerUid)throw new Error("Firebase card claim does not belong to this player.");
+    if(Number(player.marksRound)!==round)throw new Error("Player marks belong to a different round.");
+    if(Number(player.marksResetVersion)!==Number(resetSnap.val()||0))throw new Error("Player marks are from before the latest reset.");
+    const cards=cardsSnap.val();
+    if(!Array.isArray(cards)||cards.length!==50)throw new Error("The room's 50 official cards are missing.");
+    const card=cards[cardId-1];
+    if(!Array.isArray(card)||card.length!==25)throw new Error("The player's official card is invalid.");
     const manual=normalizedPlayerMarks(player.marks),calledSet=new Set(normalizeCalledNumbers(calledSnap.val()));
     const valid=card.map((n,i)=>i===12||(manual[i]===true&&calledSet.has(Number(n))));
-    if(!patternWins(valid,pattern))throw new Error("Bingo conditions are not satisfied: every required number must be called and manually marked.");
+    if(!patternWins(valid,pattern))throw new Error("Winning pattern is not complete using numbers that are BOTH drawn and manually marked.");
     const winner={uid:playerUid,name:String(player.name||"Player").slice(0,20),cardId,pattern,round,verifiedAt:Date.now()};
-    const existing=(await get(ref(db,`${base}/winners`))).val();
-    const winners=existing&&existing.round===round&&existing.pattern===pattern&&Array.isArray(existing.winners)?existing.winners:[];
-    if(!winners.some(w=>w.uid===playerUid))winners.push(winner);
-    await set(ref(db,`${base}/winners`),{round,pattern,winners,verifiedAt:Date.now()});
-    status(`Bingo announced for ${winner.name}, Card ${cardId}.`);
-  }catch(err){status("Bingo not announced: "+err.message);}
+    const winnersRef=ref(db,`${base}/winners`);
+    const tx=await runTransaction(winnersRef,current=>{
+      const same=current&&Number(current.round)===round&&current.pattern===pattern&&Array.isArray(current.winners)?current.winners:[];
+      if(same.some(w=>w&&w.uid===playerUid))return current;
+      return {round,pattern,winners:[...same,winner],verifiedAt:Date.now()};
+    });
+    if(!tx.committed)throw new Error("Firebase did not commit the winner announcement. Check Realtime Database Rules for /winners.");
+    const confirmed=tx.snapshot.val();
+    if(!confirmed||!Array.isArray(confirmed.winners)||!confirmed.winners.some(w=>w&&w.uid===playerUid))throw new Error("Firebase did not confirm this player as a winner.");
+    alert("🏆 BINGO ANNOUNCED!\n"+winner.name+" • CARD "+String(cardId).padStart(2,"0")+"\nThe announcement has been saved to Firebase for all connected players.");
+    console.info("[AI Bingo] Winner announcement committed",confirmed);
+  }catch(err){fail(err&&err.message?err.message:String(err));}
 }
 function displayVerifiedWinners(result){
   const el=$("blackoutBroadcast");
