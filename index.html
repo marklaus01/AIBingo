@@ -193,7 +193,7 @@ body{
 
 .winner-name-ready{cursor:pointer;pointer-events:auto;touch-action:manipulation;border:1px solid #fbbf24!important;background:rgba(245,158,11,.18)!important;color:#fde68a!important;font-weight:800!important;padding:7px 10px;border-radius:9px;width:100%;text-align:left;-webkit-tap-highlight-color:rgba(250,204,21,.35)}.winner-name-ready:active{filter:brightness(1.35);transform:scale(.99)}
 </style>
-<meta name="application-version" content="v80-bingo-announcement-fixes">
+<meta name="application-version" content="v82-host-click-fix">
 </head>
 <body>
 <div class="card">
@@ -462,13 +462,17 @@ function renderHost(){
   // Delegate winner clicks from the stable host-card container. Individual card
   // buttons are rebuilt by renderHost(), so their handlers must not be relied on.
   mn.onclick=function(ev){
-    var button=ev.target&&ev.target.closest?ev.target.closest("button[data-announce-uid][data-announce-card]"):null;
-    if(!button||!mn.contains(button))return;
+    var target=ev.target&&ev.target.closest?ev.target.closest("[data-announce-uid][data-announce-card]"):null;
+    if(!target||!mn.contains(target))return;
     ev.preventDefault();
     ev.stopPropagation();
-    var uid=button.dataset.announceUid;
-    var cardId=Number(button.dataset.announceCard);
-    status("Click received — verifying Bingo for Card "+pad(cardId)+"…");
+    var uid=target.dataset.announceUid;
+    var cardId=Number(target.dataset.announceCard);
+    // This handler runs in the classic script, so do not call the module-scoped
+    // status() function. Update the status element directly, then dispatch the
+    // event consumed by the Firebase module.
+    var statusEl=document.getElementById("onlineStatus");
+    if(statusEl) statusEl.textContent="Click received — verifying Bingo for Card "+pad(cardId)+"…";
     window.dispatchEvent(new CustomEvent("galaxy-host-announce-bingo",{detail:{playerUid:uid,cardId:cardId}}));
   };
   list.forEach(function(st){
@@ -501,14 +505,8 @@ function renderHost(){
         c.setAttribute("role","button");
         c.setAttribute("tabindex","0");
         c.setAttribute("aria-label","Announce verified Bingo for "+(assignedPlayer.name||"player")+", card "+pad(st.id)+", using number "+num);
-        var announceTap=function(ev){
-          if(ev){ev.preventDefault();ev.stopPropagation();}
-          c.style.filter="brightness(1.5)";
-          status("Verifying Bingo for "+(assignedPlayer.name||"player")+" — Card "+pad(st.id)+"…");
-          window.dispatchEvent(new CustomEvent("galaxy-host-announce-bingo",{detail:{playerUid:assignedPlayer.uid,cardId:Number(st.id)}}));
-        };
-        c.addEventListener("click",announceTap);
-        c.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){announceTap(ev);}});
+        c.dataset.announceUid=String(assignedPlayer.uid);
+        c.dataset.announceCard=String(Number(st.id));
       }
       g.appendChild(c);
     }
@@ -961,7 +959,9 @@ function listenRoom(){
   stopPattern=onValue(ref(db,`rooms/${roomCode}/pattern`),snap=>{currentPattern=snap.val()||"blackout";updatePatternLabels();if(location.hash==="#host")renderHost();else if(/^#card-\d+$/.test(location.hash))render();if(role==="host")renderHost();});
   stopRound=onValue(ref(db,`rooms/${roomCode}/currentRound`),snap=>{currentRound=Number(snap.val()||1);updatePatternLabels();if(role==="host")renderHost();});
   stopWinnerClaims=onValue(ref(db,`rooms/${roomCode}/winners`),snap=>{
-    if(activeEdition==="ai") displayVerifiedWinners(snap.val());
+    // The room's shared winners record is authoritative. Every connected client
+    // (host and every player/card) must render the same announcement.
+    displayVerifiedWinners(snap.val());
   });
   stopCalled=onValue(ref(db,`rooms/${roomCode}/called`),snap=>{
     // Realtime Database represents an empty array as null. Treat null as an
