@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Galaxy Bingo v44 – Online Only</title>
+<title>Galaxy Bingo v46 – Online Only</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{box-sizing:border-box;--ink:#f3e8ff;--soft:#b9a7e6;--line:#7c3aed;--cy:#38bdf8;--mk:#22d3ee;--mk2:#c026d3;--win:#22c55e}
@@ -92,7 +92,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
 #play.online-player .nav,
 #play:has(#playerLive:not(.hidden)) .nav { display:none !important; }
 </style>
-<meta name="application-version" content="v44-online-only">
+<meta name="application-version" content="v46-ai-edition">
 </head>
 <body>
 <div class="card">
@@ -102,7 +102,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
     <section id="onlineWelcome" aria-label="Online multiplayer lobby">
       <div class="rule">✦ ONLINE MULTIPLAYER LOBBY ✦</div>
       <p class="hint">Create a room or join friends playing from anywhere.</p>
-      <label for="hostEdition" class="legend" style="display:block;text-align:left;margin:10px 0 5px">Choose edition for your room</label><select id="hostEdition" style="width:100%;padding:12px;border-radius:10px;background:#141838;color:#fff;border:2px solid #5b3fa8;font-weight:700"><option value="cosmic">🌌 Cosmic Edition (60 cards)</option><option value="bikini">🌊 Bikini Bottom Edition (30 cards)</option></select><button class="btn blue" id="createRoom" type="button" style="width:100%;margin:8px 0">🎤 Create Host Room</button>
+      <label for="hostEdition" class="legend" style="display:block;text-align:left;margin:10px 0 5px">Choose edition for your room</label><select id="hostEdition" style="width:100%;padding:12px;border-radius:10px;background:#141838;color:#fff;border:2px solid #5b3fa8;font-weight:700"><option value="ai">🤖 AI Edition (50 cards)</option><option value="cosmic">🌌 Cosmic Edition (60 cards)</option><option value="bikini">🌊 Bikini Bottom Edition (30 cards)</option></select><button class="btn blue" id="createRoom" type="button" style="width:100%;margin:8px 0">🎤 Create Host Room</button>
       <div class="man"><input id="roomCodeInput" maxlength="6" placeholder="ROOM CODE" autocomplete="off"><input id="playerNameInput" maxlength="20" placeholder="Your name" autocomplete="nickname"></div>
       <button class="btn blue" id="joinRoom" type="button" style="width:100%">Join Game</button>
       <p id="onlineStatus" class="legend" aria-live="polite">Connect to a room to play online.</p>
@@ -157,20 +157,25 @@ body{font-family:Arial,Helvetica,sans-serif;color:var(--ink);padding:12px;min-he
 var COSMIC_CARDS=[[[3,18,31,49,63],[7,21,36,52,66],[11,24,39,55,69],[13,27,42,58,72],[15,30,45,60,75]],[[1,16,33,46,61],[5,20,37,51,65],[9,23,40,54,68],[12,26,43,57,71],[14,29,44,59,74]],[[2,17,32,47,62],[4,19,35,50,64],[8,22,38,53,67],[10,25,41,56,70],[15,28,45,60,73]],[[6,16,34,48,63],[9,21,37,52,67],[11,25,39,55,70],[13,28,43,57,72],[14,30,44,59,75]],[[1,18,31,46,61],[5,22,36,49,65],[7,24,40,53,69],[10,27,42,56,71],[12,29,45,58,74]],[[2,19,33,47,62],[6,23,35,51,66],[8,26,38,54,68],[11,28,41,57,73],[15,30,44,60,75]],[[3,17,32,48,61],[4,20,34,50,64],[9,24,39,52,67],[13,27,43,56,70],[14,29,45,59,74]],[[1,16,31,46,63],[7,21,37,49,65],[10,25,41,55,69],[12,26,42,58,72],[15,30,44,60,75]],[[4,18,33,47,62],[6,22,36,51,66],[8,23,38,53,68],[11,28,40,57,71],[13,29,45,59,73]],[[2,19,32,48,61],[5,20,35,50,64],[9,25,41,54,67],[12,27,43,56,70],[14,30,44,60,74]],[[3,16,34,46,63],[7,21,37,52,65],[10,24,39,55,69],[13,26,42,58,72],[15,29,45,59,75]],[[1,17,31,47,62],[6,22,36,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]],[[4,18,33,48,61],[5,20,35,51,64],[9,25,38,54,67],[12,27,41,56,70],[15,29,45,59,74]],[[2,16,32,46,63],[7,19,34,50,65],[10,24,39,52,69],[13,26,42,55,72],[14,30,44,58,75]],[[3,17,31,47,62],[6,21,37,49,66],[8,23,40,53,68],[11,28,43,57,71],[15,29,45,60,73]],[[1,18,33,48,61],[5,22,36,51,64],[9,25,38,54,67],[12,27,41,56,70],[14,30,44,59,74]],[[4,16,32,46,63],[7,20,35,50,65],[10,24,39,52,69],[13,26,42,55,72],[15,29,45,58,75]],[[2,17,31,47,62],[6,19,34,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]],[[3,18,33,48,61],[5,21,37,51,64],[9,25,38,54,67],[12,27,41,56,70],[15,29,45,59,74]],[[1,16,32,46,63],[7,20,36,50,65],[10,24,39,52,69],[13,26,42,55,72],[14,30,44,58,75]],[[4,17,31,47,62],[6,22,35,49,66],[8,23,40,53,68],[11,28,43,57,71],[15,29,45,60,73]],[[2,18,33,48,61],[5,21,34,51,64],[9,25,38,54,67],[12,27,41,56,70],[14,30,44,59,74]],[[3,16,32,46,63],[7,19,37,50,65],[10,24,39,52,69],[13,26,42,55,72],[15,29,45,58,75]],[[1,17,31,47,62],[6,20,36,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]],[[4,18,33,48,61],[5,22,35,51,64],[9,25,38,54,67],[12,27,41,56,70],[15,29,45,59,74]],[[2,16,32,46,63],[7,21,34,50,65],[10,24,39,52,69],[13,26,42,55,72],[14,30,44,58,75]],[[3,17,31,47,62],[6,19,37,49,66],[8,23,40,53,68],[11,28,43,57,71],[15,29,45,60,73]],[[1,18,33,48,61],[5,20,36,51,64],[9,25,38,54,67],[12,27,41,56,70],[14,30,44,59,74]],[[4,16,32,46,63],[7,22,35,50,65],[10,24,39,52,69],[13,26,42,55,72],[15,29,45,58,75]],[[2,17,31,47,62],[6,21,34,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]],[[3,18,33,48,61],[5,19,37,51,64],[9,25,38,54,67],[12,27,41,56,70],[15,29,45,59,74]],[[1,16,32,46,63],[7,20,36,50,65],[10,24,39,52,69],[13,26,42,55,72],[14,30,44,58,75]],[[4,17,31,47,62],[6,22,35,49,66],[8,23,40,53,68],[11,28,43,57,71],[15,29,45,60,73]],[[2,18,33,48,61],[5,21,34,51,64],[9,25,38,54,67],[12,27,41,56,70],[14,30,44,59,74]],[[3,16,32,46,63],[7,19,37,50,65],[10,24,39,52,69],[13,26,42,55,72],[15,29,45,58,75]],[[1,17,31,47,62],[6,20,36,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]],[[4,18,33,48,61],[5,22,35,51,64],[9,25,38,54,67],[12,27,41,56,70],[15,29,45,59,74]],[[2,16,32,46,63],[7,21,34,50,65],[10,24,39,52,69],[13,26,42,55,72],[14,30,44,58,75]],[[3,17,31,47,62],[6,19,37,49,66],[8,23,40,53,68],[11,28,43,57,71],[15,29,45,60,73]],[[1,18,33,48,61],[5,20,36,51,64],[9,25,38,54,67],[12,27,41,56,70],[14,30,44,59,74]],[[4,16,32,46,63],[7,22,35,50,65],[10,24,39,52,69],[13,26,42,55,72],[15,29,45,58,75]],[[2,17,31,47,62],[6,21,34,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]],[[3,18,33,48,61],[5,19,37,51,64],[9,25,38,54,67],[12,27,41,56,70],[15,29,45,59,74]],[[1,16,32,46,63],[7,20,36,50,65],[10,24,39,52,69],[13,26,42,55,72],[14,30,44,58,75]],[[4,17,31,47,62],[6,22,35,49,66],[8,23,40,53,68],[11,28,43,57,71],[15,29,45,60,73]],[[2,18,33,48,61],[5,21,34,51,64],[9,25,38,54,67],[12,27,41,56,70],[14,30,44,59,74]],[[3,16,32,46,63],[7,19,37,50,65],[10,24,39,52,69],[13,26,42,55,72],[15,29,45,58,75]],[[1,17,31,47,62],[6,20,36,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]],[[4,18,33,48,61],[5,22,35,51,64],[9,25,38,54,67],[12,27,41,56,70],[15,29,45,59,74]],[[2,16,32,46,63],[7,21,34,50,65],[10,24,39,52,69],[13,26,42,55,72],[14,30,44,58,75]],[[3,17,31,47,62],[6,19,37,49,66],[8,23,40,53,68],[11,28,43,57,71],[15,29,45,60,73]],[[1,18,33,48,61],[5,20,36,51,64],[9,25,38,54,67],[12,27,41,56,70],[14,30,44,59,74]],[[4,16,32,46,63],[7,22,35,50,65],[10,24,39,52,69],[13,26,42,55,72],[15,29,45,58,75]],[[2,17,31,47,62],[6,21,34,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]],[[3,18,33,48,61],[5,19,37,51,64],[9,25,38,54,67],[12,27,41,56,70],[15,29,45,59,74]],[[1,16,32,46,63],[7,20,36,50,65],[10,24,39,52,69],[13,26,42,55,72],[14,30,44,58,75]],[[4,17,31,47,62],[6,22,35,49,66],[8,23,40,53,68],[11,28,43,57,71],[15,29,45,60,73]],[[2,18,33,48,61],[5,21,34,51,64],[9,25,38,54,67],[12,27,41,56,70],[14,30,44,59,74]],[[3,16,32,46,63],[7,19,37,50,65],[10,24,39,52,69],[13,26,42,55,72],[15,29,45,58,75]],[[1,17,31,47,62],[6,20,36,49,66],[8,23,40,53,68],[11,28,43,57,71],[14,30,44,60,73]]];
 var BIKINI_CARDS=[[[4,19,33,51,64],[12,27,41,58,72],[7,16,38,47,69],[15,24,44,60,61],[2,30,31,53,75]],[[9,22,36,48,67],[1,29,45,55,74],[14,18,32,59,63],[6,25,40,46,70],[11,17,34,52,66]],[[3,26,39,50,71],[13,20,35,57,62],[8,28,43,49,68],[5,16,31,56,73],[10,23,42,54,65]],[[14,21,37,59,64],[7,30,33,47,75],[2,19,44,53,61],[12,24,38,51,69],[9,27,41,60,67]],[[6,18,45,46,72],[15,25,32,58,63],[4,29,36,52,70],[11,17,40,48,66],[1,22,34,55,74]],[[10,23,31,54,68],[3,28,39,49,71],[13,16,42,56,62],[8,26,35,50,73],[5,20,43,57,65]],[[2,27,44,51,61],[12,19,38,60,75],[9,24,33,47,64],[14,30,41,53,69],[7,21,37,59,67]],[[11,17,32,58,70],[4,22,40,46,66],[1,29,34,55,72],[6,18,45,52,63],[15,25,36,48,74]],[[8,20,43,49,62],[5,26,31,56,73],[10,23,39,54,65],[3,28,42,50,68],[13,16,35,57,71]],[[7,24,38,60,67],[14,19,41,53,61],[2,27,33,51,75],[9,30,44,47,64],[12,21,37,59,69]],[[15,29,34,52,74],[1,18,36,48,63],[6,25,45,58,70],[11,22,32,55,66],[4,17,40,46,72]],[[13,28,35,57,65],[8,16,42,50,71],[5,23,31,56,68],[10,20,39,49,62],[3,26,43,54,73]],[[9,30,37,47,69],[2,21,44,59,64],[12,27,38,53,75],[7,19,33,60,61],[14,24,41,51,67]],[[4,25,40,55,66],[11,17,32,46,72],[15,22,36,52,63],[1,29,45,48,74],[6,18,34,58,70]],[[3,23,42,50,73],[10,26,35,54,68],[13,20,39,57,65],[8,28,43,49,71],[5,16,31,56,62]],[[1,20,33,48,61],[8,25,41,56,69],[14,17,35,50,74],[5,29,44,59,64],[11,22,31,46,71]],[[12,18,39,53,66],[3,27,45,47,72],[9,21,32,58,62],[15,24,37,51,75],[6,30,43,54,68]],[[7,26,34,57,63],[13,16,40,49,70],[2,23,36,55,65],[10,28,42,52,73],[4,19,38,60,67]],[[5,22,44,59,71],[14,29,31,46,64],[1,17,35,56,69],[8,20,41,50,74],[11,25,33,48,61]],[[15,30,37,51,68],[6,24,43,54,75],[12,27,39,47,66],[3,18,45,53,72],[9,21,32,58,62]],[[10,19,42,52,67],[4,28,38,60,73],[7,23,34,55,63],[13,26,40,49,70],[2,16,36,57,65]],[[8,25,35,46,74],[11,17,44,56,61],[5,29,31,59,69],[14,22,33,48,64],[1,20,41,50,71]],[[3,24,45,58,72],[9,30,37,51,62],[15,18,43,47,75],[6,21,32,53,66],[12,27,39,54,68]],[[13,28,36,49,65],[2,19,42,57,73],[10,16,38,52,67],[4,23,34,60,63],[7,26,40,55,70]],[[11,29,33,56,69],[5,20,41,48,61],[14,25,44,50,74],[1,17,35,59,64],[8,22,31,46,71]],[[6,21,39,47,75],[12,27,32,53,66],[3,30,37,54,72],[9,18,43,51,62],[15,24,45,58,68]],[[4,26,40,60,63],[7,16,34,55,70],[13,23,36,49,65],[2,28,42,57,73],[10,19,38,52,67]],[[14,17,31,50,64],[1,22,35,59,71],[8,29,41,46,69],[11,20,44,56,61],[5,25,33,48,74]],[[9,27,43,54,62],[15,18,39,51,68],[6,24,45,58,75],[12,30,37,47,66],[3,21,32,53,72]],[[2,19,36,57,73],[10,23,38,52,67],[4,26,40,60,63],[7,16,34,55,70],[13,28,42,49,65]]];
 var activeEdition="cosmic";
+var AI_CARDS=[];
 var CARDS=COSMIC_CARDS;
 var TOTAL=CARDS.length;
 var heads=[["B","#3b0764","#c084fc"],["I","#1e1b4b","#818cf8"],["N","#0c4a6e","#38bdf8"],["G","#4a044e","#e879f9"],["O","#172554","#60a5fa"]];
 function pad(n){return n<10?"0"+n:""+n}
-function storageKey(n){return activeEdition==="cosmic"?"galaxy"+n:"bikini"+n;}
-function load(n){try{var s=JSON.parse(localStorage.getItem(storageKey(n)));if(Array.isArray(s)&&s.length===25)return s}catch(e){}return new Array(25).fill(false)}
-function save(n,m){try{localStorage.setItem(storageKey(n),JSON.stringify(m))}catch(e){}}
+function storageKey(n){var room=window.galaxyRoomCode||"local";return (activeEdition==="ai"?"galaxyAI_"+room+"_":activeEdition==="cosmic"?"galaxy":"bikini")+n;}
+function load(n){var base=new Array(25).fill(false);if(activeEdition==="ai")base[12]=true;try{var s=JSON.parse(localStorage.getItem(storageKey(n)));if(Array.isArray(s)&&s.length===25){base=s.slice();if(activeEdition==="ai")base[12]=true;return base}}catch(e){}return base}
+function save(n,m){var copy=m.slice();if(activeEdition==="ai")copy[12]=true;try{localStorage.setItem(storageKey(n),JSON.stringify(copy))}catch(e){}}
 function full(m){return activeEdition==="bikini" ? [5,6,7,8,9,15,16,17,18,19].every(i=>m[i]) : m.every(Boolean)}
-function setEdition(edition){
-  activeEdition=edition==="bikini"?"bikini":"cosmic";
-  CARDS=activeEdition==="bikini"?BIKINI_CARDS:COSMIC_CARDS;
+function randomIndex(max){if(!window.crypto||!window.crypto.getRandomValues)throw new Error("Secure random generator unavailable.");var a=new Uint32Array(1),lim=Math.floor(0x100000000/max)*max;do{window.crypto.getRandomValues(a)}while(a[0]>=lim);return a[0]%max}
+function shuffled(values){var a=values.slice();for(var i=a.length-1;i>0;i--){var j=randomIndex(i+1);var t=a[i];a[i]=a[j];a[j]=t;}return a}
+function generateAICards(){var cards=[],seen=new Set(),attempts=0;while(cards.length<50&&attempts++<10000){var cols=[[1,15],[16,30],[31,45],[46,60],[61,75]],rows=Array.from({length:5},()=>Array(5).fill(0));for(var c=0;c<5;c++){var nums=[];for(var n=cols[c][0];n<=cols[c][1];n++)nums.push(n);var chosen=shuffled(nums).slice(0,5).sort((a,b)=>a-b);for(var r=0;r<5;r++)rows[r][c]=chosen[r];}rows[2][2]=0;var key=rows.map(r=>r.join(",")).join("|");if(!seen.has(key)){seen.add(key);cards.push(rows);}}if(cards.length!==50)throw new Error("Could not generate 50 unique AI cards.");return cards;}
+function setEdition(edition,generatedCards){
+  activeEdition=edition==="ai"?"ai":edition==="bikini"?"bikini":"cosmic";
+  if(activeEdition==="ai"&&Array.isArray(generatedCards)&&generatedCards.length===50)AI_CARDS=generatedCards;
+  CARDS=activeEdition==="ai"?AI_CARDS:activeEdition==="bikini"?BIKINI_CARDS:COSMIC_CARDS;
   TOTAL=CARDS.length;
-  var label=activeEdition==="bikini"?"✦ BIKINI BOTTOM EDITION ✦":"✦ COSMIC EDITION ✦";
-  var rule=activeEdition==="bikini"?"EQUAL SIGN (=) • COMPLETE ROWS 2 AND 4 TO WIN":"BLACKOUT • MARK ALL 25 NUMBERS TO WIN";
+  var label=activeEdition==="ai"?"✦ AI EDITION ✦":activeEdition==="bikini"?"✦ BIKINI BOTTOM EDITION ✦":"✦ COSMIC EDITION ✦";
+  var rule=activeEdition==="bikini"?"EQUAL SIGN (=) • COMPLETE ROWS 2 AND 4 TO WIN":"BLACKOUT • ⭐ BONUS STAR IS FREE • MARK ALL OTHER NUMBERS TO WIN";
   ["playEditionLabel","hostEditionLabel"].forEach(id=>{var el=document.getElementById(id);if(el)el.textContent=label});
   ["playRule","hostRule"].forEach(id=>{var el=document.getElementById(id);if(el)el.textContent=rule});
 }
@@ -199,8 +204,10 @@ function buildCard(n){
   for(var r=0;r<5;r++)for(var c=0;c<5;c++){
     (function(i,r,c){
       var b=document.createElement("button");
-      b.type="button";b.className="cell "+((r+c)%2===0?"a":"b");b.textContent=rows[r][c];
+      b.type="button";b.className="cell "+((r+c)%2===0?"a":"b");
+      if(activeEdition==="ai"&&i===12){b.textContent="⭐";b.classList.add("on");b.disabled=true;}else b.textContent=rows[r][c];
       b.addEventListener("click",function(){
+        if(activeEdition==="ai"&&i===12)return;
         // In an online player room, only numbers already called by the host may be marked.
         if(window.galaxyOnlineRole==='player'){
           var calledNow=Array.isArray(window.galaxyCalledNumbers)?window.galaxyCalledNumbers:[];
@@ -238,7 +245,7 @@ function saveCalled(){try{localStorage.setItem(HK,JSON.stringify(called))}catch(
 function letterOf(n){return "BINGO".charAt(Math.floor((n-1)/15))}
 function cardState(idx){
   var rows=CARDS[idx],m=[];
-  for(var r=0;r<5;r++)for(var c=0;c<5;c++)m.push(called.indexOf(rows[r][c])>=0);
+  for(var r=0;r<5;r++)for(var c=0;c<5;c++)m.push(activeEdition==="ai"&&r===2&&c===2?true:called.indexOf(rows[r][c])>=0);
   var n=m.filter(Boolean).length;
   return{rows:rows,m:m,n:n,bingo:activeEdition==="bikini"?[5,6,7,8,9,15,16,17,18,19].every(i=>m[i]):n===25};
 }
@@ -253,29 +260,16 @@ function renderHost(){
     var l=document.createElement("div");l.className="bc l";l.textContent="BINGO".charAt(r);bd.appendChild(l);
     for(var k=1;k<=15;k++){var n=r*15+k,d=document.createElement("div");d.className="bc"+(called.indexOf(n)>=0?" c":"");d.textContent=n;bd.appendChild(d)}
   }
-  // The host only tracks cards that are actively assigned to a player.
-  // A player who joins after drawing has started appears as soon as they claim a card.
-  var activeCardIds=(window.galaxyRoomPlayers||[])
-    .map(function(p){return Number(p && p.cardId)||0})
-    .filter(function(id){return Number.isInteger(id)&&id>=1&&id<=TOTAL});
-  activeCardIds=activeCardIds.filter(function(id,i,arr){return arr.indexOf(id)===i});
+  var claimedIds=(window.galaxyRoomPlayers||[]).map(function(p){return Number(p&&p.cardId)||0;}).filter(function(id,i,a){return id>=1&&id<=TOTAL&&a.indexOf(id)===i;});
   var states=[],winners=[],best=0;
-  activeCardIds.forEach(function(id){
-    var st=cardState(id-1);st.id=id;states.push(st);
-    if(st.bingo)winners.push(pad(id));
-    if(st.n>best)best=st.n;
-  });
+  claimedIds.forEach(function(id){var st=cardState(id-1);st.id=id;states.push(st);if(st.bingo)winners.push(pad(id));if(st.n>best)best=st.n});
   var w=document.getElementById("wins");w.innerHTML="";
-  if(winners.length){var b=document.createElement("div");b.className="banner win";b.textContent=(activeEdition==="bikini"?"🌊 EQUAL SIGN WIN: Card ":"🌌 BLACKOUT: Card ")+winners.join(", ");w.appendChild(b)}
-  else if(called.length && states.length){
+  if(winners.length&&activeEdition!=="ai"){var b=document.createElement("div");b.className="banner win";b.textContent=(activeEdition==="bikini"?"🌊 EQUAL SIGN WIN: Card ":"🌌 BLACKOUT: Card ")+winners.join(", ");w.appendChild(b)}
+  else if(called.length&&states.length){
     var near=states.filter(function(s){return s.n===best}).map(function(s){return pad(s.id)});
     var b2=document.createElement("div");b2.className="banner near";
     b2.textContent="Closest ("+best+"/25): Card "+near.slice(0,8).join(", ")+(near.length>8?" +"+(near.length-8)+" more":"");w.appendChild(b2);
-  } else if(!states.length){
-    var waiting=document.createElement("div");waiting.className="banner near";
-    waiting.textContent="No cards claimed yet. Player cards will appear here when selected.";
-    w.appendChild(waiting);
-  }
+  } else if(!states.length){var empty=document.createElement("div");empty.className="banner near";empty.textContent="No cards claimed yet. Player cards will appear here when selected.";w.appendChild(empty);}
   var list=states.slice();
   if(sortMode)list.sort(function(a,b){return (b.bingo-a.bingo)||(b.n-a.n)||(a.id-b.id)});
   var mn=document.getElementById("minis");mn.innerHTML="";
@@ -285,7 +279,7 @@ function renderHost(){
     var assigned=(window.galaxyRoomPlayers||[]).filter(function(p){return Number(p.cardId)===st.id}).map(function(p){return p.name||"Player"});
     var nameLine=document.createElement("div");nameLine.className="player-name"+(assigned.length?"":" empty");nameLine.textContent=assigned.length?"👤 "+assigned.join(" • "):"";box.appendChild(nameLine);
     var g=document.createElement("div");g.className="mg";
-    for(var j=0;j<25;j++){var c=document.createElement("i");c.textContent=st.rows[Math.floor(j/5)][j%5];c.className=st.bingo?"w":(st.m[j]?"m":"");g.appendChild(c)}
+    for(var j=0;j<25;j++){var c=document.createElement("i");c.textContent=activeEdition==="ai"&&j===12?"⭐":st.rows[Math.floor(j/5)][j%5];c.className=st.bingo?"w":(st.m[j]?"m":"");g.appendChild(c)}
     box.appendChild(g);mn.appendChild(box);
   });
   document.getElementById("sort").textContent="Sort: "+(sortMode?"most marked first":"card number");
@@ -371,7 +365,7 @@ const db = getDatabase(app);
 const auth = getAuth(app);
 window.galaxyRoomPlayers = [];
 let role = null, roomCode = null, uid = null, playerCardId = 0;
-let stopCalled = null, stopPlayers = null, stopPlayer = null, stopReset = null, stopRoomClosed = null;
+let stopCalled = null, stopPlayers = null, stopPlayer = null, stopReset = null, stopRoomClosed = null, stopWinner = null;
 let previousRemoteResetVersion = null;
 let playerNoticeTimer = null;
 function showPlayerResetNotice(){
@@ -395,7 +389,10 @@ async function restoreSession(){
   if(saved.uid !== uid){ clearSession(); return false; }
   const base=`rooms/${saved.roomCode}`;
   const editionSnap=await get(ref(db,`${base}/edition`));
-  setEdition(editionSnap.val()||"cosmic");
+  const restoredEdition=editionSnap.val()||"cosmic";
+  let restoredCards=null;
+  if(restoredEdition==="ai"){const cardsSnap=await get(ref(db,`${base}/generatedCards`));restoredCards=cardsSnap.val();if(!Array.isArray(restoredCards)||restoredCards.length!==50)throw new Error("AI card set missing from room.");AI_CARDS=restoredCards;}
+  window.galaxyRoomCode=saved.roomCode;setEdition(restoredEdition,restoredCards);
   const closedSnap=await get(ref(db,`${base}/roomClosed`));
   if(closedSnap.val()===true){ clearSession(); return false; }
   if(saved.role==='host'){
@@ -456,7 +453,7 @@ window.addEventListener('galaxy-leave-player-room', async()=>{
     }
     stopRoomListeners();
     clearSession();
-    role=null; window.galaxyOnlineRole=null; window.galaxyCalledNumbers=[]; roomCode=null; playerCardId=0;
+    role=null; window.galaxyOnlineRole=null; window.galaxyCalledNumbers=[]; window.galaxyRoomCode=null; roomCode=null; playerCardId=0;
     location.hash='';
     showOnline();
     status(claimReleased
@@ -495,6 +492,7 @@ function showOnline(){ $('onlineWelcome').classList.remove('hidden'); $('offline
 function showExisting(){ $('onlineWelcome').classList.add('hidden'); }
 function showRoute(){ showExisting(); route(); }
 function showPlayerCardPicker(fromHistory=false){
+  buildHome();
   // Keep a real in-app history step so Android Back returns card -> picker -> lobby.
   if(location.hash) history.replaceState({gbView:'picker'},'',location.pathname+location.search);
   else if(!fromHistory && (!history.state || history.state.gbView!=='picker')) history.pushState({gbView:'picker'},'',location.pathname+location.search);
@@ -533,14 +531,14 @@ window.addEventListener('popstate',()=>{
 });
 function stopRoomListeners(){
   if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopReset) stopReset();
-  if(stopRoomClosed) stopRoomClosed(); if(stopPlayer) stopPlayer();
-  stopCalled=stopPlayers=stopReset=stopRoomClosed=stopPlayer=null;
+  if(stopRoomClosed) stopRoomClosed(); if(stopPlayer) stopPlayer(); if(stopWinner) stopWinner();
+  stopCalled=stopPlayers=stopReset=stopRoomClosed=stopPlayer=stopWinner=null;
 }
 function handleRoomClosed(){
   const closedRoom=roomCode;
   stopRoomListeners();
   clearSession();
-  role=null; window.galaxyOnlineRole=null; window.galaxyCalledNumbers=[]; roomCode=null; playerCardId=0;
+  role=null; window.galaxyOnlineRole=null; window.galaxyCalledNumbers=[]; window.galaxyRoomCode=null; roomCode=null; playerCardId=0;
   location.hash=''; showOnline();
   status(`Room ${closedRoom} has been closed by the host. You have been returned to the main menu.`);
   window.scrollTo(0,0);
@@ -555,35 +553,18 @@ function normalizedPlayerMarks(value){
   return [];
 }
 function updateBlackoutBroadcast(players){
+  const el=$("blackoutBroadcast");if(!el)return;
+  if(activeEdition==="ai"){el.classList.add("hidden");return;}
   const winners=[];
   Object.entries(players||{}).forEach(([playerUid,p])=>{
-    if(!p || !p.marks) return;
-    const cardId=Number(p.cardId);
-    const marks=normalizedPlayerMarks(p.marks);
-    // Require exactly 25 stored marks; an empty/missing marks value must never count as a win.
-    const hasWinningPattern = activeEdition==="bikini"
-      ? [5,6,7,8,9,15,16,17,18,19].every(i=>marks[i]===true)
-      : marks.length===25 && marks.every(Boolean);
-    if(Number.isInteger(cardId) && cardId>=1 && cardId<=TOTAL && marks.length===25 && hasWinningPattern){
-      winners.push(`${p.name||'Player'} (Card ${String(cardId).padStart(2,'0')})`);
-    }
+    if(!p||!p.marks)return;const cardId=Number(p.cardId);const marks=normalizedPlayerMarks(p.marks);
+    const hasWinningPattern=activeEdition==="bikini"?[5,6,7,8,9,15,16,17,18,19].every(i=>marks[i]===true):marks.length===25&&marks.every(Boolean);
+    if(Number.isInteger(cardId)&&cardId>=1&&cardId<=TOTAL&&marks.length===25&&hasWinningPattern)winners.push(`${p.name||"Player"} (Card ${String(cardId).padStart(2,"0")})`);
   });
-  const el=$('blackoutBroadcast');
-  if(!el) return;
-  if(winners.length){
-    el.textContent=activeEdition==="bikini"
-      ? `🌊 EQUAL SIGN BINGO! ${winners.join(', ')} completed rows 2 and 4! 🎉`
-      : `🌌 BLACKOUT! ${winners.join(', ')} ${winners.length===1?'has':'have'} marked all 25 numbers! 🎉`;
-    el.classList.remove('hidden');
-    el.setAttribute('aria-label',el.textContent);
-    el.setAttribute('role','alert');
-    el.scrollIntoView({behavior:'smooth',block:'nearest'});
-  }else{
-    el.classList.add('hidden');
-    el.textContent='';
-    el.removeAttribute('aria-label');
-  }
+  if(winners.length){el.textContent=activeEdition==="bikini"?`🌊 EQUAL SIGN BINGO! ${winners.join(", ")} completed rows 2 and 4! 🎉`:`🌌 BLACKOUT! ${winners.join(", ")} ${winners.length===1?"has":"have"} marked all 25 numbers! 🎉`;el.classList.remove("hidden");el.setAttribute("aria-label",el.textContent);el.setAttribute("role","alert");}else{el.classList.add("hidden");el.textContent="";el.removeAttribute("aria-label");}
 }
+function displayOfficialWinner(claim){const el=$("blackoutBroadcast");if(!el)return;if(claim&&claim.name){el.textContent=`🏆 AI EDITION WINNER: ${claim.name} • CARD ${String(claim.cardId).padStart(2,"0")} • ONE OFFICIAL WINNER`;el.classList.remove("hidden");el.setAttribute("role","alert");el.setAttribute("aria-label",el.textContent);}else{el.classList.add("hidden");el.textContent="";}}
+
 function updatePlayerDrawHistory(numbers){
   const historyEl=$('playerDrawHistoryNumbers');
   const countEl=$('playerDrawHistoryCount');
@@ -594,13 +575,17 @@ function updatePlayerDrawHistory(numbers){
   countEl.textContent=`${list.length} / 75 numbers called`;
 }
 function listenRoom(){
-  if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopReset) stopReset(); if(stopRoomClosed) stopRoomClosed();
+  if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopReset) stopReset(); if(stopRoomClosed) stopRoomClosed(); if(stopWinner) stopWinner();
   previousRemoteResetVersion = null;
   stopRoomClosed=onValue(ref(db,`rooms/${roomCode}/roomClosed`),snap=>{
     if(snap.val()===true){
       if(role==='host') status('This room is closed.');
       handleRoomClosed();
     }
+  });
+  stopWinner=onValue(ref(db,`rooms/${roomCode}/winnerClaim`),snap=>{
+    const claim=snap.val();
+    if(activeEdition==="ai"){displayOfficialWinner(claim);if(claim&&role==="host")status(`Official winner: ${claim.name} (Card ${claim.cardId}).`);}
   });
   stopCalled=onValue(ref(db,`rooms/${roomCode}/called`),snap=>{
     const value=snap.val();
@@ -626,6 +611,7 @@ function listenRoom(){
     if(previousRemoteResetVersion!==null && version>previousRemoteResetVersion && role==='player'){
       // Reset the player's local card marks and draw display when the host starts a new round.
       marked = new Array(25).fill(false);
+      if(activeEdition==="ai")marked[12]=true;
       render();
       save(playerCardId, marked);
       called = [];
@@ -660,12 +646,15 @@ async function createRoom(){
       reserved=result.committed && result.snapshot.val()===uid;
     }
     if(!reserved) throw new Error('Could not reserve a unique room code. Please try again.');
-    const chosenEdition=$('hostEdition').value==='bikini'?'bikini':'cosmic';
+    const chosenEdition=['ai','bikini'].includes($('hostEdition').value)?$('hostEdition').value:'cosmic';
+    let generatedCards=null;
+    if(chosenEdition==='ai'){generatedCards=generateAICards();await set(ref(db,`rooms/${code}/generatedCards`),generatedCards);AI_CARDS=generatedCards;}
     await set(ref(db,`rooms/${code}/edition`),chosenEdition);
-    setEdition(chosenEdition);
+    window.galaxyRoomCode=code;setEdition(chosenEdition,generatedCards);
     await set(ref(db,`rooms/${code}/called`),[]);
     await set(ref(db,`rooms/${code}/resetVersion`),0);
     await set(ref(db,`rooms/${code}/roomClosed`),false);
+    await set(ref(db,`rooms/${code}/winnerClaim`),null);
     role='host'; window.galaxyOnlineRole='host'; window.galaxyCalledNumbers=[]; roomCode=code; called=[]; saveCalled(); saveSession();
     $('hostRoomInfo').textContent=`ROOM CODE: ${code} • Share this code with your players`;
     $('hostRoomInfo').classList.remove('hidden');
@@ -682,7 +671,10 @@ async function joinRoom(){
     const hostSnap=await get(ref(db,`rooms/${code}/hostUid`));
     if(!hostSnap.exists()){status('Room not found. Check the code with your host.');return;}
     const editionSnap=await get(ref(db,`rooms/${code}/edition`));
-    setEdition(editionSnap.val()||'cosmic');
+    const joinedEdition=editionSnap.val()||'cosmic';
+    let joinedCards=null;
+    if(joinedEdition==='ai'){const cardsSnap=await get(ref(db,`rooms/${code}/generatedCards`));joinedCards=cardsSnap.val();if(!Array.isArray(joinedCards)||joinedCards.length!==50)throw new Error('AI card set is missing or invalid. Ask the host to recreate the room.');AI_CARDS=joinedCards;}
+    window.galaxyRoomCode=code;setEdition(joinedEdition,joinedCards);
     const closedSnap=await get(ref(db,`rooms/${code}/roomClosed`));
     if(closedSnap.val()===true){status('This room has been closed by the host. Ask the host to create a new room.');return;}
     roomCode=code; role='player'; window.galaxyOnlineRole='player'; window.galaxyCalledNumbers=[]; playerCardId=0; previousRemoteResetVersion=null;
@@ -696,8 +688,15 @@ async function joinRoom(){
       const p=snap.val();
       if(p && p.cardId && p.cardId!==playerCardId){ playerCardId=p.cardId; }
       if(p && p.cardId && typeof marked!=='undefined' && cur===p.cardId && p.marks) {
-        const remoteMarks = Array.isArray(p.marks) ? p.marks : Object.keys(p.marks).sort((a,b)=>Number(a)-Number(b)).map(k=>!!p.marks[k]);
-        if(remoteMarks.length===25){ marked=remoteMarks; render(); }
+        const remoteMarks = normalizedPlayerMarks(p.marks);
+        if(remoteMarks.length===25){ marked=remoteMarks;if(activeEdition==="ai")marked[12]=true;render(); }
+      }
+      if(activeEdition==="ai"&&p&&Number(p.cardId)>0&&p.marks){
+        const winMarks=normalizedPlayerMarks(p.marks);winMarks[12]=true;
+        if(winMarks.length===25&&winMarks.every(Boolean)){
+          const claimRef=ref(db,`rooms/${roomCode}/winnerClaim`);
+          runTransaction(claimRef,current=>current===null?{uid:uid,name:p.name||"Player",cardId:Number(p.cardId),claimedAt:Date.now()}:undefined).catch(err=>status("Winner confirmation failed: "+err.message));
+        }
       }
     });
     showPlayerCardPicker();
@@ -742,10 +741,11 @@ $('pick').addEventListener('click',async e=>{
       throw new Error(`Card ${id} is already taken. Please choose another card.`);
     }
     claimedNewCard=true;
+    const initialMarks=load(id);if(activeEdition==='ai')initialMarks[12]=true;
     await set(ref(db,`rooms/${roomCode}/players/${uid}`),{
       name:$('playerNameInput').value.trim().slice(0,20) || 'Player',
       cardId:id,
-      marks:load(id)
+      marks:initialMarks
     });
     // Release the old card only after the new assignment is safely saved.
     if(previousCard>=1 && previousCard<=TOTAL && previousCard!==id){
@@ -780,6 +780,7 @@ window.addEventListener('galaxy-host-reset-confirmed',async()=>{
   if(role!=='host'||!roomCode) return;
   try{
     await set(ref(db,`rooms/${roomCode}/called`),[]);
+    await set(ref(db,`rooms/${roomCode}/winnerClaim`),null);
     const result=await runTransaction(ref(db,`rooms/${roomCode}/resetVersion`),v=>(Number(v)||0)+1);
     if(!result.committed) throw new Error('Reset version update was not committed.');
     status('Round reset. Connected players have been notified.');
