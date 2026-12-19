@@ -339,15 +339,15 @@ var pick=document.getElementById("pick"),grid=document.getElementById("grid"),ms
 var cur=0,marked=[],cells=[];
 function buildHome(){
   pick.innerHTML="";
-  const onlinePicker=role==='player' && !!roomCode;
+  const onlinePicker=window.galaxyOnlineRole==='player' && !!window.galaxyRoomCode;
   const legend=document.getElementById('cardPickerLegend');
   if(legend) legend.textContent=onlinePicker?'Green = your selected card • Red TAKEN = another player selected it • Normal = available':'Cyan dot = card has marks • Green outline = BLACKOUT';
   for(var n=1;n<=TOTAL;n++){
     (function(n){
       var m=load(n),b=document.createElement("button");
-      const owner=onlinePicker?roomCardClaims[String(n)]:null;
-      const mine=onlinePicker && owner===uid;
-      const taken=onlinePicker && !!owner && owner!==uid;
+      const owner=onlinePicker?(window.galaxyRoomCardClaims||{})[String(n)]:null;
+      const mine=onlinePicker && owner===window.galaxyUid;
+      const taken=onlinePicker && !!owner && owner!==window.galaxyUid;
       b.type="button";
       b.className="pk"+(m.some(Boolean)?" has":"")+(full(m)?" done":"")+(mine?" mine":"")+(taken?" taken":"");
       b.dataset.cardId=String(n);
@@ -575,13 +575,13 @@ async function restoreSession(){
   if(saved.role==='host'){
     const hs=await get(ref(db,`${base}/hostUid`));
     if(!hs.exists() || hs.val()!==uid){ clearSession(); return false; }
-    role='host'; window.galaxyOnlineRole='host'; roomCode=saved.roomCode; playerCardId=0; updatePatternLabels();
+    role='host'; window.galaxyOnlineRole='host'; window.galaxyRoomCode=saved.roomCode; roomCode=saved.roomCode; playerCardId=0; updatePatternLabels();
     $('hostRoomInfo').textContent=`ROOM CODE: ${roomCode} • Share this code with your players`;
     $('hostRoomInfo').classList.remove('hidden');
   }else{
     const ps=await get(ref(db,`${base}/players/${uid}`));
     if(!ps.exists()){ clearSession(); return false; }
-    role='player'; window.galaxyOnlineRole='player'; roomCode=saved.roomCode; playerCardId=Number(saved.playerCardId||ps.val().cardId||0); updatePatternLabels();
+    role='player'; window.galaxyOnlineRole='player'; window.galaxyRoomCode=saved.roomCode; roomCode=saved.roomCode; playerCardId=Number(saved.playerCardId||ps.val().cardId||0); updatePatternLabels();
     $('playerNameInput').value=ps.val().name||'';
     $('roomCodeInput').value=roomCode;
   }
@@ -664,7 +664,7 @@ window.addEventListener('galaxy-return-player-lobby',()=>{
 });
 const codeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function makeCode(){ let out=''; for(let i=0;i<6;i++) out += codeChars[Math.floor(Math.random()*codeChars.length)]; return out; }
-async function ensureAuth(){ if(!auth.currentUser) await signInAnonymously(auth); uid=auth.currentUser.uid; }
+async function ensureAuth(){ if(!auth.currentUser) await signInAnonymously(auth); uid=auth.currentUser.uid; window.galaxyUid=uid; }
 function showOnline(){ $('onlineWelcome').classList.remove('hidden'); $('offlinePicker').classList.add('hidden'); $('home').classList.remove('hidden'); $('play').classList.add('hidden'); $('host').classList.add('hidden'); }
 function showExisting(){ $('onlineWelcome').classList.add('hidden'); }
 function showRoute(){ showExisting(); route(); }
@@ -710,7 +710,7 @@ window.addEventListener('popstate',()=>{
 function stopRoomListeners(){
   if(stopPattern) stopPattern(); if(stopRound) stopRound(); if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopCardClaims) stopCardClaims(); if(stopReset) stopReset();
   if(stopRoomClosed) stopRoomClosed(); if(stopPlayer) stopPlayer(); if(stopWinnerClaims) stopWinnerClaims();
-  stopCalled=stopPlayers=stopCardClaims=stopReset=stopRoomClosed=stopPlayer=stopWinnerClaims=null; stopPattern=stopRound=null; roomCardClaims={};
+  stopCalled=stopPlayers=stopCardClaims=stopReset=stopRoomClosed=stopPlayer=stopWinnerClaims=null; stopPattern=stopRound=null; roomCardClaims={}; window.galaxyRoomCardClaims={};
 }
 function handleRoomClosed(){
   const closedRoom=roomCode;
@@ -769,9 +769,9 @@ function normalizeCalledNumbers(value){
 function listenRoom(){
   if(stopPattern) stopPattern(); if(stopRound) stopRound(); if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopCardClaims) stopCardClaims(); if(stopReset) stopReset(); if(stopRoomClosed) stopRoomClosed(); if(stopWinnerClaims) stopWinnerClaims();
   previousRemoteResetVersion = null;
-  roomCardClaims={};
+  roomCardClaims={}; window.galaxyRoomCardClaims={};
   stopCardClaims=onValue(ref(db,`rooms/${roomCode}/cardClaims`),snap=>{
-    roomCardClaims=snap.val()||{};
+    roomCardClaims=snap.val()||{}; window.galaxyRoomCardClaims=roomCardClaims;
     if(role==='player' && $('offlinePicker') && !$('offlinePicker').classList.contains('hidden')) buildHome();
   });
   stopRoomClosed=onValue(ref(db,`rooms/${roomCode}/roomClosed`),snap=>{
@@ -866,7 +866,7 @@ async function createRoom(){
     await set(ref(db,`rooms/${code}/resetVersion`),0);
     await set(ref(db,`rooms/${code}/roomClosed`),false);
     await set(ref(db,`rooms/${code}/winnerClaims`),null);
-    role='host'; window.galaxyOnlineRole='host'; window.galaxyCalledNumbers=[]; roomCode=code; called=[]; saveCalled(); saveSession();
+    role='host'; window.galaxyOnlineRole='host'; window.galaxyRoomCode=code; window.galaxyCalledNumbers=[]; roomCode=code; called=[]; saveCalled(); saveSession();
     $('hostRoomInfo').textContent=`ROOM CODE: ${code} • Share this code with your players`;
     $('hostRoomInfo').classList.remove('hidden');
     listenRoom(); showExisting(); location.hash='host'; showRoute(); renderHost(); status('Host room created. Share the room code with players.');
@@ -890,7 +890,7 @@ async function joinRoom(){
     window.galaxyRoomCode=code;setEdition(joinedEdition,joinedCards);
     const closedSnap=await get(ref(db,`rooms/${code}/roomClosed`));
     if(closedSnap.val()===true){status('This room has been closed by the host. Ask the host to create a new room.');return;}
-    roomCode=code; role='player'; window.galaxyOnlineRole='player'; window.galaxyCalledNumbers=[]; playerCardId=0; previousRemoteResetVersion=null;
+    roomCode=code; role='player'; window.galaxyRoomCode=code; window.galaxyOnlineRole='player'; window.galaxyCalledNumbers=[]; playerCardId=0; previousRemoteResetVersion=null;
     if($('playerNotice')) $('playerNotice').classList.add('hidden');
     const joinMarks=new Array(25).fill(false);joinMarks[12]=true;
     await set(ref(db,`rooms/${code}/players/${uid}`),{name:name.slice(0,20),cardId:0,marks:joinMarks});
@@ -927,22 +927,47 @@ $('createPattern')?.addEventListener('change',()=>{
 });
 $('createRoom').addEventListener('click',createRoom);
 let closingRoomInProgress=false;
+let hostCloseHandled=false;
 $('closeRoom').addEventListener('click',async()=>{
   if(role!=='host'||!roomCode||closingRoomInProgress) return;
   const closingCode=roomCode;
   if(!confirm(`Close room ${closingCode}? All connected players will be returned to the main menu, and nobody else will be able to join this room.`)) return;
+
   closingRoomInProgress=true;
-  const closeButton=$('closeRoom'); if(closeButton){closeButton.disabled=true;closeButton.textContent='Closing room…';}
+  const closeButton=$('closeRoom');
+  if(closeButton){closeButton.disabled=true;closeButton.textContent='Closing room…';}
+
+  const closeRef=ref(db,`rooms/${closingCode}/roomClosed`);
+  const withTimeout=(promise,ms,label)=>Promise.race([
+    promise,
+    new Promise((_,reject)=>setTimeout(()=>reject(new Error(label+' timed out. Check your internet connection and Firebase Rules.')),ms))
+  ]);
+
   try{
-    await set(ref(db,`rooms/${closingCode}/roomClosed`),true);
-    // The host closes its own session here. The roomClosed listener handles players only,
-    // preventing a duplicate teardown race on the host device.
-    status(`Room ${closingCode} closed.`);
+    await withTimeout(set(closeRef,true),10000,'Closing room');
+    const verify=await withTimeout(get(closeRef),7000,'Close confirmation');
+    if(verify.val()!==true) throw new Error('Firebase did not confirm that the room was closed.');
+
+    hostCloseHandled=true;
+    status(`Room ${closingCode} closed successfully. Returning to the lobby…`);
     handleRoomClosed();
   }catch(e){
-    status('Could not close room: '+(e.code?e.code+' — ':'')+e.message);
+    let wasClosed=false;
+    try{
+      const verify=await withTimeout(get(closeRef),4000,'Room status check');
+      wasClosed=verify.val()===true;
+    }catch(checkError){}
+
+    if(wasClosed){
+      hostCloseHandled=true;
+      status(`Room ${closingCode} closed successfully. Returning to the lobby…`);
+      handleRoomClosed();
+      return;
+    }
+
     closingRoomInProgress=false;
     if(closeButton){closeButton.disabled=false;closeButton.textContent='✖ Close Room';}
+    status('Could not close room: '+(e.code?e.code+' — ':'')+e.message);
   }
 });
 $('joinRoom').addEventListener('click',joinRoom);
