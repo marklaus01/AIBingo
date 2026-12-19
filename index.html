@@ -267,7 +267,7 @@ function storageKey(n){var room=window.galaxyRoomCode||"local";return (activeEdi
 function load(n){var base=new Array(25).fill(false);if(activeEdition==="ai")base[12]=true;try{var s=JSON.parse(localStorage.getItem(storageKey(n)));if(Array.isArray(s)&&s.length===25){base=s.slice();if(activeEdition==="ai")base[12]=true;return base}}catch(e){}return base}
 function save(n,m){var copy=m.slice();if(activeEdition==="ai")copy[12]=true;try{localStorage.setItem(storageKey(n),JSON.stringify(copy))}catch(e){}}
 function patternName(key){return ({blackout:"Blackout",line:"Straight Line",fourCorners:"Four Corners",x:"X Pattern",cross:"Cross",t:"T Pattern"})[key]||"Blackout"}
-function patternDescription(key){return ({blackout:"⭐ Free center counts automatically. Mark every other number on your card to win.",line:"Complete ANY 5-cell horizontal row, vertical column, or diagonal. The ⭐ center is free.",fourCorners:"Mark the four corner cells of your card. The ⭐ center remains free.",x:"Complete both diagonals to form an X. The ⭐ center is free.",cross:"Complete the middle row and middle column to form a plus (+). The ⭐ center is free.",t:"Complete the top row and the middle column to form a T. The ⭐ center is free."})[key]||"Follow the highlighted cells to win."}
+function patternDescription(key){return ({blackout:"⭐ Free center counts automatically. Mark every other number on your card to win.",line:"Complete ANY horizontal row, vertical column, or diagonal. The highlighted middle row is an example; the ⭐ center is free.",fourCorners:"Mark the four corner cells of your card. The ⭐ center remains free.",x:"Complete both diagonals to form an X. The ⭐ center is free.",cross:"Complete the middle row and middle column to form a plus (+). The ⭐ center is free.",t:"Complete the top row and the middle column to form a T. The ⭐ center is free."})[key]||"Follow the highlighted cells to win."}
 function patternMask(key){var a=new Array(25).fill(false);var sets={fourCorners:[0,4,20,24],x:[0,6,12,18,24,4,8,16,20],cross:[2,7,10,11,12,13,14,17,22],t:[0,1,2,3,4,7,12,17,22]};if(key==="blackout")return a.fill(true);if(sets[key])sets[key].forEach(i=>a[i]=true);return a}
 function lineSets(){var out=[];for(var r=0;r<5;r++)out.push([0,1,2,3,4].map(c=>r*5+c));for(var c=0;c<5;c++)out.push([0,1,2,3,4].map(r=>r*5+c));out.push([0,1,2,3,4].map(i=>i*5+i));out.push([0,1,2,3,4].map(i=>i*5+(4-i)));return out}
 function patternWins(m,key){if(!Array.isArray(m)||m.length!==25)return false;if(key==="blackout")return m.every(Boolean);if(key==="line")return lineSets().some(set=>set.every(i=>m[i]));if(key==="fourCorners"||key==="x"||key==="cross"||key==="t")return patternMask(key).every((v,i)=>!v||m[i]);return false}
@@ -392,8 +392,8 @@ function buildCard(n){
 }
 function render(){
   var f=full(marked),n=marked.filter(Boolean).length;
-  var targets=patternMask(currentPattern),progress=patternProgress(marked,currentPattern);
-  cells.forEach(function(b,i){b.classList.toggle("on",marked[i]);b.classList.toggle("full",f);b.classList.toggle("target",activeEdition==="ai"&&currentPattern!=="line"&&targets[i]&&i!==12)});
+  var targets=currentPattern==="line"?[5,6,7,8,9].reduce(function(a,i){a[i]=true;return a;},new Array(25).fill(false)):patternMask(currentPattern),progress=patternProgress(marked,currentPattern);
+  cells.forEach(function(b,i){b.classList.toggle("on",marked[i]);b.classList.toggle("full",f);b.classList.toggle("target",activeEdition==="ai"&&targets[i]&&i!==12)});
   if(f)msg.textContent="BINGO! "+patternName(currentPattern).toUpperCase()+" COMPLETE! 🎉";
   else if(activeEdition==="ai")msg.textContent=progress.done+" / "+progress.total+" pattern cells completed";
   else msg.textContent=n?n+" / 25 marked":"Tap a number to mark it";
