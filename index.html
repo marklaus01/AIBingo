@@ -193,7 +193,7 @@ body{
 
 .winner-name-ready{cursor:pointer;pointer-events:auto;touch-action:manipulation;border:1px solid #fbbf24!important;background:rgba(245,158,11,.18)!important;color:#fde68a!important;font-weight:800!important;padding:7px 10px;border-radius:9px;width:100%;text-align:left;-webkit-tap-highlight-color:rgba(250,204,21,.35)}.winner-name-ready:active{filter:brightness(1.35);transform:scale(.99)}
 </style>
-<meta name="application-version" content="v79-winner-click-delegation">
+<meta name="application-version" content="v80-bingo-announcement-fixes">
 </head>
 <body>
 <div class="card">
@@ -469,12 +469,13 @@ function renderHost(){
     var uid=button.dataset.announceUid;
     var cardId=Number(button.dataset.announceCard);
     status("Click received — verifying Bingo for Card "+pad(cardId)+"…");
-    announceVerifiedBingo(uid,cardId);
+    window.dispatchEvent(new CustomEvent("galaxy-host-announce-bingo",{detail:{playerUid:uid,cardId:cardId}}));
   };
   list.forEach(function(st){
     var box=document.createElement("div");box.className="mini"+(st.bingo?" win":"");
     var h=document.createElement("h4");h.innerHTML="<span>CARD "+pad(st.id)+"</span><span>"+st.n+"/25</span>";box.appendChild(h);
-    var assignedPlayer=(window.galaxyRoomPlayers||[]).find(function(p){return Number(p.cardId)===st.id;});
+    var ownerUid=(window.galaxyRoomCardClaims||{})[String(st.id)];
+    var assignedPlayer=ownerUid?(window.galaxyRoomPlayers||[]).find(function(p){return p.uid===ownerUid;}):null;
     var eligible=!!(activeEdition==="ai"&&assignedPlayer&&patternWins(st.m,currentPattern));
     var nameLine=document.createElement(eligible?"button":"div");
     nameLine.className="player-name"+(assignedPlayer?"":" empty")+(eligible?" winner-name-ready":"");
@@ -504,7 +505,7 @@ function renderHost(){
           if(ev){ev.preventDefault();ev.stopPropagation();}
           c.style.filter="brightness(1.5)";
           status("Verifying Bingo for "+(assignedPlayer.name||"player")+" — Card "+pad(st.id)+"…");
-          announceVerifiedBingo(assignedPlayer.uid,Number(st.id));
+          window.dispatchEvent(new CustomEvent("galaxy-host-announce-bingo",{detail:{playerUid:assignedPlayer.uid,cardId:Number(st.id)}}));
         };
         c.addEventListener("click",announceTap);
         c.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){announceTap(ev);}});
@@ -822,7 +823,8 @@ function normalizedPlayerMarks(value){
 }
 function updateBlackoutBroadcast(players){
   const el=$("blackoutBroadcast");if(!el)return;
-  if(activeEdition==="ai"){el.classList.add("hidden");return;}
+  // AI Edition announcements are controlled exclusively by the Firebase winners listener.
+  if(activeEdition==="ai")return;
   const winners=[];
   Object.entries(players||{}).forEach(([playerUid,p])=>{
     if(!p||!p.marks)return;const cardId=Number(p.cardId);const marks=normalizedPlayerMarks(p.marks);
@@ -877,9 +879,10 @@ let lastVerifiedWinnerPayload = ""; // Tracks the last verified winner payload f
 function officialCardWins(cardId, calledNumbers, pattern){
   if(!Array.isArray(AI_CARDS) || !Number.isInteger(cardId) || cardId<1 || cardId>50) return false;
   const card=AI_CARDS[cardId-1];
-  if(!Array.isArray(card) || card.length!==25) return false;
+  if(!Array.isArray(card) || card.length!==5 || !card.every(row=>Array.isArray(row)&&row.length===5)) return false;
+  const flat=card.flat();
   const calledSet=new Set(normalizeCalledNumbers(calledNumbers));
-  const marks=card.map((n,i)=>i===12 || calledSet.has(Number(n)));
+  const marks=flat.map((n,i)=>i===12 || calledSet.has(Number(n)));
   marks[12]=true;
   return patternWins(marks,pattern);
 }
@@ -905,9 +908,12 @@ async function announceVerifiedBingo(playerUid, expectedCardId){
     const cards=cardsSnap.val();
     if(!Array.isArray(cards)||cards.length!==50)throw new Error("The room's 50 official cards are missing.");
     const card=cards[cardId-1];
-    if(!Array.isArray(card)||card.length!==25)throw new Error("The player's official card is invalid.");
+    if(!Array.isArray(card)||card.length!==5||!card.every(row=>Array.isArray(row)&&row.length===5))
+      throw new Error("The player's official card is invalid: expected a 5x5 card.");
+    const flat=card.flat();
     const manual=normalizedPlayerMarks(player.marks),calledSet=new Set(normalizeCalledNumbers(calledSnap.val()));
-    const valid=card.map((n,i)=>i===12||(manual[i]===true&&calledSet.has(Number(n))));
+    if(manual.length!==25)throw new Error("The player's manual marks are invalid.");
+    const valid=flat.map((n,i)=>i===12||(manual[i]===true&&calledSet.has(Number(n))));
     if(!patternWins(valid,pattern))throw new Error("Winning pattern is not complete using numbers that are BOTH drawn and manually marked.");
     const winner={uid:playerUid,name:String(player.name||"Player").slice(0,20),cardId,pattern,round,verifiedAt:Date.now()};
     const winnersRef=ref(db,`${base}/winners`);
@@ -1081,7 +1087,7 @@ async function joinRoom(){
         if(remoteMarks.length===25){ marked=remoteMarks;if(activeEdition==="ai")marked[12]=true;render(); }
       }
       latestOwnPlayerRecord=p||null;
-      if(latestOwnPlayerRecord) evaluateAndClaimOwnWinner(latestOwnPlayerRecord);
+      // Host-controlled winner announcements are handled by announceVerifiedBingo().
     });
     showPlayerCardPicker();
     status(`Joined room ${code}. Choose an available Bingo card. Taken cards are disabled.`);
