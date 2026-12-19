@@ -191,6 +191,7 @@ body{
 @media(max-width:380px){body{padding:9px}.top{padding:13px 9px;border-radius:18px}.grid{gap:5px}.cell{border-radius:9px}.h{height:40px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition:none!important}}
 
+.winner-name-ready{cursor:pointer;pointer-events:auto;touch-action:manipulation;border:1px solid #fbbf24!important;background:rgba(245,158,11,.18)!important;color:#fde68a!important;font-weight:800!important;padding:7px 10px;border-radius:9px;width:100%;text-align:left;-webkit-tap-highlight-color:rgba(250,204,21,.35)}.winner-name-ready:active{filter:brightness(1.35);transform:scale(.99)}
 </style>
 <meta name="application-version" content="v74-create-room-variable-fix">
 </head>
@@ -461,11 +462,19 @@ function renderHost(){
   list.forEach(function(st){
     var box=document.createElement("div");box.className="mini"+(st.bingo?" win":"");
     var h=document.createElement("h4");h.innerHTML="<span>CARD "+pad(st.id)+"</span><span>"+st.n+"/25</span>";box.appendChild(h);
-    var assigned=(window.galaxyRoomPlayers||[]).filter(function(p){return Number(p.cardId)===st.id}).map(function(p){return p.name||"Player"});
-    var nameLine=document.createElement("div");nameLine.className="player-name"+(assigned.length?"":" empty");nameLine.textContent=assigned.length?"👤 "+assigned.join(" • "):"";box.appendChild(nameLine);
-    var g=document.createElement("div");g.className="mg";
     var assignedPlayer=(window.galaxyRoomPlayers||[]).find(function(p){return Number(p.cardId)===st.id;});
-    var eligible=activeEdition==="ai"&&assignedPlayer&&patternWins(st.m,currentPattern);
+    var eligible=!!(activeEdition==="ai"&&assignedPlayer&&patternWins(st.m,currentPattern));
+    var nameLine=document.createElement(eligible?"button":"div");
+    nameLine.className="player-name"+(assignedPlayer?"":" empty")+(eligible?" winner-name-ready":"");
+    nameLine.textContent=assignedPlayer?("👤 "+(assignedPlayer.name||"Player")):"";
+    if(eligible&&assignedPlayer){
+      nameLine.type="button";
+      nameLine.title="Click to verify and announce Bingo for Card "+pad(st.id);
+      nameLine.setAttribute("aria-label","Verify and announce Bingo for "+(assignedPlayer.name||"Player"));
+      nameLine.addEventListener("click",function(uid,cardId,playerName){return function(ev){ev.preventDefault();ev.stopPropagation();status("Verifying Bingo for "+playerName+" — Card "+cardId+"…");announceVerifiedBingo(uid,cardId);};}(assignedPlayer.uid,Number(st.id),String(assignedPlayer.name||"Player")));
+    }
+    box.appendChild(nameLine);
+    var g=document.createElement("div");g.className="mg";
     for(var j=0;j<25;j++){
       var c=document.createElement("i"),num=Number(st.rows[Math.floor(j/5)][j%5]);
       var isDrawn=activeEdition==="ai"&&j!==12&&called.indexOf(num)>=0;
