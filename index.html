@@ -217,7 +217,7 @@ body{
       <button class="btn blue" id="next" type="button">▶</button>
     </div>
     <button class="btn blue" id="playerLobbyBtn" type="button" style="width:100%;margin:-3px 0 12px">↩ Leave Room</button>
-    <div class="top"><div class="ed" id="playEditionLabel">✦ COSMIC EDITION ✦</div><h1>AI BINGO</h1><div class="rule" id="playRule">BLACKOUT • MARK ALL 25 NUMBERS TO WIN</div><div class="rule" id="playerPatternLabel" style="margin-top:8px">ROUND 1 • BLACKOUT</div><section id="playerPatternGuide" aria-live="polite" style="margin:10px auto 4px;padding:10px;border:1px solid rgba(56,232,255,.42);border-radius:12px;background:rgba(5,18,42,.72);text-align:center"><div id="patternGuideTitle" style="font-weight:900;color:#67e8f9;font-size:12px;letter-spacing:1.5px">WINNING PATTERN GUIDE</div><div id="patternGuideText" style="font-size:13px;color:#e0f2fe;margin:6px 0">Mark all cells to win.</div><div id="patternGuideGrid" aria-label="Winning pattern diagram" style="display:grid;grid-template-columns:repeat(5,22px);gap:3px;justify-content:center;margin:8px auto 2px"></div></section>
+    <div class="top"><div class="ed" id="playEditionLabel">✦ COSMIC EDITION ✦</div><h1>AI BINGO</h1><div class="rule" id="playRule">BLACKOUT • MARK ALL 25 NUMBERS TO WIN</div><div class="rule" id="playerPatternLabel" style="margin-top:8px">ROUND 1 • BLACKOUT</div><section id="playerPatternGuide" aria-live="polite" style="margin:10px auto 4px;padding:10px;border:1px solid rgba(56,232,255,.42);border-radius:12px;background:rgba(5,18,42,.72);text-align:center"><button id="patternGuideToggle" type="button" aria-expanded="true" aria-controls="patternGuideContent" onclick="var p=document.getElementById('patternGuideContent');var h=p.hidden;p.hidden=!h;this.setAttribute('aria-expanded',String(h));this.textContent=h?'▼ HOW TO WIN — TAP TO HIDE':'▶ HOW TO WIN — TAP TO SHOW';" style="display:block;width:100%;border:0;border-radius:8px;background:transparent;color:#67e8f9;font-weight:900;font-size:13px;letter-spacing:1.2px;padding:8px;cursor:pointer">▼ HOW TO WIN — TAP TO HIDE</button><div id="patternGuideContent"><div id="patternGuideTitle" style="font-weight:900;color:#67e8f9;font-size:12px;letter-spacing:1.5px">WINNING PATTERN GUIDE</div><div id="patternGuideText" style="font-size:13px;color:#e0f2fe;margin:6px 0">Mark all cells to win.</div><div id="patternGuideGrid" aria-label="Winning pattern diagram" style="display:grid;grid-template-columns:repeat(5,22px);gap:3px;justify-content:center;margin:8px auto 2px"></div></div></section>
       <div class="row"><span>Full 25-Number Grid</span><b id="cn"></b></div></div>
     <div id="playerNotice" class="hidden" role="alert" aria-live="assertive">⚠️ THE HOST HAS RESET THE GAME. Please get ready for a new round.</div>
     <div id="playerLive" class="player-callout hidden waiting" aria-live="polite" role="status"><div class="pc-label">✦ Latest Number Called ✦</div><div class="pc-ball"><span class="pc-letter" id="playerLiveLetter">READY</span><strong class="pc-number" id="playerLiveNumber">—</strong></div><div class="pc-count" id="playerLiveCount">Waiting for the host to draw…</div></div>
@@ -742,13 +742,28 @@ function updateBlackoutBroadcast(players){
   if(winners.length){el.textContent=activeEdition==="bikini"?`🌊 EQUAL SIGN BINGO! ${winners.join(", ")} completed rows 2 and 4! 🎉`:`🌌 BLACKOUT! ${winners.join(", ")} ${winners.length===1?"has":"have"} marked all 25 numbers! 🎉`;el.classList.remove("hidden");el.setAttribute("aria-label",el.textContent);el.setAttribute("role","alert");}else{el.classList.add("hidden");el.textContent="";el.removeAttribute("aria-label");}
 }
 function displayOfficialWinners(claims){
-  const el=$("blackoutBroadcast");if(!el)return;
+  const el=$("blackoutBroadcast");
+  if(!el)return;
   const list=claims?Object.values(claims).filter(c=>c&&c.name&&Number(c.cardId)>0):[];
-  if(list.length){
-    const names=list.map(c=>`${c.name} • CARD ${String(c.cardId).padStart(2,"0")}`);
-    el.textContent=`🏆 ${list.length>1?"MULTIPLE BINGO WINNERS!":"BINGO WINNER!"} ${names.join("  |  ")}`;
-    el.classList.remove("hidden");el.setAttribute("role","alert");el.setAttribute("aria-label",el.textContent);
-  }else{el.classList.add("hidden");el.textContent="";el.removeAttribute("aria-label");}
+  if(!list.length){
+    el.classList.add("hidden");
+    el.textContent="";
+    el.removeAttribute("aria-label");
+    return;
+  }
+  // This listener runs on the host and every connected player. Show the same
+  // room-wide announcement, including the winning pattern and round.
+  const first=list[0];
+  const pattern=patternName(first.pattern||currentPattern).toUpperCase();
+  const round=Number(first.round||currentRound||1);
+  const names=list.map(c=>`${c.name} • CARD ${String(c.cardId).padStart(2,"0")}`);
+  const heading=list.length>1?"🏆 MULTIPLE BINGO WINNERS!":"🏆 BINGO WINNER!";
+  el.textContent=`${heading} ${names.join("  |  ")} • ${pattern} • ROUND ${round}`;
+  el.classList.remove("hidden");
+  el.setAttribute("role","alert");
+  el.setAttribute("aria-live","assertive");
+  el.setAttribute("aria-atomic","true");
+  el.setAttribute("aria-label",el.textContent);
 }
 
 function updatePlayerDrawHistory(numbers){
@@ -787,7 +802,10 @@ function listenRoom(){
     if(activeEdition==="ai"){
       displayOfficialWinners(claims);
       const winners=Object.values(claims).filter(c=>c&&c.name&&Number(c.cardId)>0);
-      if(winners.length&&role==="host")status(`${winners.length} verified winner claim(s) recorded.`);
+      if(winners.length&&role==="host"){
+        const labels=winners.map(c=>`${c.name} (Card ${String(c.cardId).padStart(2,"0")})`);
+        status(`🏆 Winner notification sent to this room: ${labels.join(", ")}.`);
+      }
     }
   });
   stopCalled=onValue(ref(db,`rooms/${roomCode}/called`),snap=>{
@@ -909,6 +927,7 @@ async function joinRoom(){
         const winMarks=normalizedPlayerMarks(p.marks);winMarks[12]=true;
         if(winMarks.length===25&&patternWins(winMarks,currentPattern)){
           // One idempotent claim per player. Different players can all be recorded.
+          // The room-wide winnerClaims listener above broadcasts this claim to host and all players.
           const claimRef=ref(db,`rooms/${roomCode}/winnerClaims/${uid}`);
           runTransaction(claimRef,current=>current===null?{
             uid:uid,name:p.name||"Player",cardId:Number(p.cardId),
