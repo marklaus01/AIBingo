@@ -173,17 +173,17 @@ body{
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition:none!important}}
 
 </style>
-<meta name="application-version" content="v50-ai-bingo-brand-refresh">
+<meta name="application-version" content="v51-ai-only-lobby">
 </head>
 <body>
 <div class="card">
   <div id="blackoutBroadcast" class="hidden" role="alert" aria-live="assertive"></div>
   <div id="home" class="hidden">
-    <div class="top"><div class="ed" id="homeEditionLabel">✦ AI BINGO ✦</div><h1>AI BINGO</h1><div class="rule" id="homeRule">CHOOSE AN EDITION WHEN CREATING A ROOM</div></div>
+    <div class="top"><div class="ed" id="homeEditionLabel">✦ AI BINGO ✦</div><h1>AI BINGO</h1><div class="rule" id="homeRule">CREATE AN AI BINGO ROOM</div></div>
     <section id="onlineWelcome" aria-label="Online multiplayer lobby">
       <div class="rule">✦ ONLINE MULTIPLAYER LOBBY ✦</div>
       <p class="hint">Create a room or join friends playing from anywhere.</p>
-      <label for="hostEdition" class="legend" style="display:block;text-align:left;margin:10px 0 5px">Choose edition for your room</label><select id="hostEdition" style="width:100%;padding:12px;border-radius:10px;background:#141838;color:#fff;border:2px solid #5b3fa8;font-weight:700"><option value="ai">🤖 AI Edition (50 cards)</option><option value="cosmic">🌌 Cosmic Edition (60 cards)</option><option value="bikini">🌊 Bikini Bottom Edition (30 cards)</option></select><button class="btn blue" id="createRoom" type="button" style="width:100%;margin:8px 0">🎤 Create Host Room</button>
+      <div class="legend" style="display:block;text-align:left;margin:10px 0 5px">Selected edition</div><div class="rule" style="padding:12px;border:1px solid #5b3fa8;border-radius:10px;background:#141838">🤖 AI Edition • 50 cards</div><input id="hostEdition" type="hidden" value="ai"><button class="btn blue" id="createRoom" type="button" style="width:100%;margin:8px 0">🎤 Create Host Room</button>
       <div class="man"><input id="roomCodeInput" maxlength="6" placeholder="ROOM CODE" autocomplete="off"><input id="playerNameInput" maxlength="20" placeholder="Your name" autocomplete="nickname"></div>
       <button class="btn blue" id="joinRoom" type="button" style="width:100%">Join Game</button>
       <p id="onlineStatus" class="legend" aria-live="polite">Connect to a room to play online.</p>
@@ -785,7 +785,7 @@ async function createRoom(){
       reserved=result.committed && result.snapshot.val()===uid;
     }
     if(!reserved) throw new Error('Could not reserve a unique room code. Please try again.');
-    const chosenEdition=['ai','bikini'].includes($('hostEdition').value)?$('hostEdition').value:'cosmic';
+    const chosenEdition='ai'; // Cosmic and Bikini Bottom are temporarily hidden from room creation.
     let generatedCards=null;
     if(chosenEdition==='ai'){generatedCards=generateAICards();await set(ref(db,`rooms/${code}/generatedCards`),generatedCards);AI_CARDS=generatedCards;}
     await set(ref(db,`rooms/${code}/edition`),chosenEdition);
