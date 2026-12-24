@@ -193,7 +193,7 @@ body{
 
 .winner-name-ready{cursor:pointer;pointer-events:auto;touch-action:manipulation;border:1px solid #fbbf24!important;background:rgba(245,158,11,.18)!important;color:#fde68a!important;font-weight:800!important;padding:7px 10px;border-radius:9px;width:100%;text-align:left;-webkit-tap-highlight-color:rgba(250,204,21,.35)}.winner-name-ready:active{filter:brightness(1.35);transform:scale(.99)}
 </style>
-<meta name="application-version" content="v85-player-nav-removed">
+<meta name="application-version" content="v86-online-only">
 </head>
 <body>
 <div class="card">
@@ -208,12 +208,10 @@ body{
       <button class="btn blue" id="joinRoom" type="button" style="width:100%">Join Game</button>
       <p id="onlineStatus" class="legend" aria-live="polite">Connect to a room to play online.</p>
     </section>
-    <section id="offlinePicker" class="hidden" aria-label="Offline card selection">
-      <div class="nav"><button class="btn blue" id="offlineBack" type="button">← Back to Main Menu</button></div>
-      <p class="hint" id="pickerHint">Choose a card to play offline</p>
+    <section id="cardPicker" class="hidden" aria-label="Online Bingo card selection">
+      <p class="hint" id="pickerHint">Choose an available Bingo card for this room.</p>
       <div class="pick" id="pick"></div>
       <div class="legend" id="cardPickerLegend">Cyan dot = card has marks • Green outline = completed pattern</div>
-      <button class="btn blue" id="hostBtn" type="button" style="width:100%;margin-top:14px">🎤 Host mode</button>
     </section>
   </div>
   <div id="play" class="hidden">
@@ -344,7 +342,7 @@ function buildHome(){
   pick.innerHTML="";
   const onlinePicker=window.galaxyOnlineRole==='player' && !!window.galaxyRoomCode;
   const legend=document.getElementById('cardPickerLegend');
-  if(legend) legend.textContent=onlinePicker?'Green = your selected card • Red TAKEN = another player selected it • Normal = available':'Cyan dot = card has marks • Green outline = completed pattern';
+  if(legend) legend.textContent=onlinePicker?'Green = your selected card • Red TAKEN = another player selected it • Normal = available':'Choose an available card. Green = yours • Red = taken.';
   for(var n=1;n<=TOTAL;n++){
     (function(n){
       var m=load(n),b=document.createElement("button");
@@ -410,9 +408,12 @@ function route(){
   play.classList.toggle("online-player", isOnlinePlayer);
   const playerCardNav = document.getElementById("playerCardNav");
   if(playerCardNav) playerCardNav.classList.toggle("hidden", isOnlinePlayer);
-  if(location.hash==="#host"){hostEl.classList.remove("hidden");renderHost();window.scrollTo(0,0)}
-  else if(n>=1&&n<=TOTAL){play.classList.remove("hidden");buildCard(n);window.scrollTo(0,0)}
-  else{home.classList.remove("hidden");buildHome()}
+  if(location.hash==="#host" && role==="host" && roomCode){hostEl.classList.remove("hidden");renderHost();window.scrollTo(0,0)}
+  else if(n>=1&&n<=TOTAL && role==="player" && roomCode && playerCardId===n){play.classList.remove("hidden");buildCard(n);window.scrollTo(0,0)}
+  else{
+    if(location.hash==="#host" || /^#card-\d+$/.test(location.hash)){history.replaceState(null,"",location.pathname+location.search);}
+    home.classList.remove("hidden");buildHome();
+  }
 }
 var HK="galaxyHostCalled",called=[],sortMode=false,resetArm=false;
 try{var hs=JSON.parse(localStorage.getItem(HK));if(Array.isArray(hs))called=hs.filter(function(x,i){return x>=1&&x<=75&&hs.indexOf(x)===i})}catch(e){}
@@ -521,7 +522,6 @@ function renderHost(){
   document.getElementById("hreset").textContent="Reset";resetArm=false;
 }
 function callNum(n){if(n>=1&&n<=75&&called.indexOf(n)<0){called.push(n);saveCalled();renderHost();window.dispatchEvent(new CustomEvent("galaxy-host-called",{detail:{called:called.slice()}}));return true}return false}
-document.getElementById("hostBtn").addEventListener("click",function(){location.hash="host"});
 
 document.getElementById("back").addEventListener("click",function(){
   if(window.galaxyOnlineRole==="player") return;
@@ -731,7 +731,7 @@ window.addEventListener('galaxy-return-player-lobby',()=>{
   history.replaceState(null,'',location.pathname+location.search);
   $('home').classList.remove('hidden');
   $('onlineWelcome').classList.remove('hidden');
-  $('offlinePicker').classList.add('hidden');
+  $('cardPicker').classList.add('hidden');
   $('play').classList.add('hidden');
   $('host').classList.add('hidden');
   status(role==='player'&&roomCode?`Back to Lobby • Room ${roomCode} • Your session and selected card are saved.`:'Returned to the main menu.');
@@ -740,7 +740,7 @@ window.addEventListener('galaxy-return-player-lobby',()=>{
 const codeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function makeCode(){ let out=''; for(let i=0;i<6;i++) out += codeChars[Math.floor(Math.random()*codeChars.length)]; return out; }
 async function ensureAuth(){ if(!auth.currentUser) await signInAnonymously(auth); uid=auth.currentUser.uid; window.galaxyUid=uid; }
-function showOnline(){ $('onlineWelcome').classList.remove('hidden'); $('offlinePicker').classList.add('hidden'); $('home').classList.remove('hidden'); $('play').classList.add('hidden'); $('host').classList.add('hidden'); }
+function showOnline(){ $('onlineWelcome').classList.remove('hidden'); $('cardPicker').classList.add('hidden'); $('home').classList.remove('hidden'); $('play').classList.add('hidden'); $('host').classList.add('hidden'); }
 function showExisting(){ $('onlineWelcome').classList.add('hidden'); }
 function showRoute(){ showExisting(); route(); }
 function showPlayerCardPicker(fromHistory=false){
@@ -750,12 +750,12 @@ function showPlayerCardPicker(fromHistory=false){
   else if(!fromHistory && (!history.state || history.state.gbView!=='picker')) history.pushState({gbView:'picker'},'',location.pathname+location.search);
   $('pickerHint').textContent='Choose an available Bingo card for this room. Cards marked TAKEN are unavailable.';
   buildHome();
-  $('offlinePicker').setAttribute('aria-label','Online Bingo card selection');
+  $('cardPicker').setAttribute('aria-label','Online Bingo card selection');
   $('home').classList.remove('hidden');
   $('play').classList.add('hidden');
   $('host').classList.add('hidden');
   $('onlineWelcome').classList.add('hidden');
-  $('offlinePicker').classList.remove('hidden');
+  $('cardPicker').classList.remove('hidden');
   window.scrollTo(0,0);
 }
 // Android system Back button and browser swipe-back are handled as app navigation.
@@ -946,7 +946,7 @@ function listenRoom(){
   roomCardClaims={}; window.galaxyRoomCardClaims={};
   stopCardClaims=onValue(ref(db,`rooms/${roomCode}/cardClaims`),snap=>{
     roomCardClaims=snap.val()||{}; window.galaxyRoomCardClaims=roomCardClaims;
-    if(role==='player' && $('offlinePicker') && !$('offlinePicker').classList.contains('hidden')) buildHome();
+    if(role==='player' && $('cardPicker') && !$('cardPicker').classList.contains('hidden')) buildHome();
   });
   stopRoomClosed=onValue(ref(db,`rooms/${roomCode}/roomClosed`),snap=>{
     // The roomClosed flag is the single source of truth. Both host and players
@@ -1137,9 +1137,8 @@ $('closeRoom').addEventListener('click',async()=>{
 });
 $('joinRoom').addEventListener('click',joinRoom);
 
-$('offlineBack').addEventListener('click',()=>{ location.hash=''; showOnline(); status('Returned to the main menu.'); window.scrollTo(0,0); });
 // Online card selection: handle the selected edition card set, save the assignment first,
-// then open the selected card. Offline card selection keeps its normal hash navigation.
+// then open the selected card. Card selection is online-room-only.
 $('pick').addEventListener('click',async e=>{
   const button=e.target.closest('button.pk');
   if(!button || role!=='player' || !roomCode) return;
