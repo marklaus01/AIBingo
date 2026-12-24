@@ -987,15 +987,18 @@ function listenRoom(){
   });
   // A dedicated reset version distinguishes an intentional host reset from Undo or refresh.
   if(stopReset) stopReset();
+  // Serialize reset synchronization so rapid consecutive resets cannot let an
+  // older asynchronous handler overwrite newer player round metadata.
+  let playerResetSyncQueue = Promise.resolve();
   stopReset=onValue(ref(db,`rooms/${roomCode}/resetVersion`),snap=>{
     const version=Number(snap.val()||0);
-    roomResetVersion=version;
     if(previousRemoteResetVersion!==null && version>previousRemoteResetVersion && role==='player'){
-      // Reset the player's local card marks and draw display when the host starts a new round.
+      // Clear the visible/local card immediately. Do not use save() here:
+      // the normal save wrapper writes cached round metadata and can be stale.
       marked = new Array(25).fill(false);
       marked[12]=true;
       render();
-      save(playerCardId, marked);
+      originalSave(playerCardId, marked);
       called = [];
       window.galaxyCalledNumbers = [];
       updatePlayerDrawHistory([]);
@@ -1006,7 +1009,40 @@ function listenRoom(){
         $('playerLiveCount').textContent='Waiting for the host to draw the first number…';
       }
       showPlayerResetNotice();
+      const resetRoomCode=roomCode, resetUid=uid;
+      playerResetSyncQueue=playerResetSyncQueue.then(async()=>{
+        if(role!=='player'||roomCode!==resetRoomCode||uid!==resetUid) return;
+        // Read the authoritative room state, then write marks and both metadata
+        // fields together. Re-check afterward; if another reset landed during
+        // the write, repeat using the newer room state.
+        for(let attempt=0;attempt<5;attempt++){
+          const roomSnap=await get(ref(db,`rooms/${resetRoomCode}`));
+          const room=roomSnap.val();
+          if(!room||!room.players||!room.players[resetUid]) return;
+          const latestRound=Number(room.currentRound||1);
+          const latestVersion=Number(room.resetVersion||0);
+          const cleared=new Array(25).fill(false); cleared[12]=true;
+          await update(ref(db,`rooms/${resetRoomCode}/players/${resetUid}`),{
+            marks:cleared,
+            marksRound:latestRound,
+            marksResetVersion:latestVersion
+          });
+          const confirmSnap=await get(ref(db,`rooms/${resetRoomCode}`));
+          const confirmed=confirmSnap.val()||{};
+          if(Number(confirmed.currentRound||1)===latestRound && Number(confirmed.resetVersion||0)===latestVersion){
+            currentRound=latestRound;
+            roomResetVersion=latestVersion;
+            marked=cleared;
+            originalSave(playerCardId,cleared);
+            render();
+            updatePatternLabels();
+            return;
+          }
+        }
+        status('Round reset received. Still synchronizing player data; please wait before marking your card.');
+      }).catch(err=>status('Player reset sync failed: '+(err&&err.message?err.message:String(err))));
     }
+    roomResetVersion=version;
     previousRemoteResetVersion=version;
   });
   stopPlayers=onValue(ref(db,`rooms/${roomCode}/players`),snap=>{
