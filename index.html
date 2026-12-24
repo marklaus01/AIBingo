@@ -408,8 +408,13 @@ function route(){
   play.classList.toggle("online-player", isOnlinePlayer);
   const playerCardNav = document.getElementById("playerCardNav");
   if(playerCardNav) playerCardNav.classList.toggle("hidden", isOnlinePlayer);
-  if(location.hash==="#host" && role==="host" && roomCode){hostEl.classList.remove("hidden");renderHost();window.scrollTo(0,0)}
-  else if(n>=1&&n<=TOTAL && role==="player" && roomCode && playerCardId===n){play.classList.remove("hidden");buildCard(n);window.scrollTo(0,0)}
+  // This function lives in the classic script, while Firebase session variables live
+  // inside the module script. Read the explicitly shared window state instead.
+  const onlineRole = window.galaxyOnlineRole || null;
+  const onlineRoomCode = window.galaxyRoomCode || null;
+  const onlinePlayerCardId = Number(window.galaxyPlayerCardId || 0);
+  if(location.hash==="#host" && onlineRole==="host" && onlineRoomCode){hostEl.classList.remove("hidden");renderHost();window.scrollTo(0,0)}
+  else if(n>=1&&n<=TOTAL && onlineRole==="player" && onlineRoomCode && onlinePlayerCardId===n){play.classList.remove("hidden");buildCard(n);window.scrollTo(0,0)}
   else{
     if(location.hash==="#host" || /^#card-\d+$/.test(location.hash)){history.replaceState(null,"",location.pathname+location.search);}
     home.classList.remove("hidden");buildHome();
@@ -596,6 +601,7 @@ const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 const auth = getAuth(app);
 window.galaxyRoomPlayers = [];
+window.galaxyPlayerCardId = 0;
 let role = null, roomCode = null, uid = null, playerCardId = 0;
 let stopPattern = null, stopRound = null;
 let stopCalled = null, stopPlayers = null, stopPlayer = null, stopReset = null, stopRoomClosed = null, stopWinnerClaims = null, stopCardClaims = null;
@@ -649,7 +655,7 @@ async function restoreSession(){
   if(saved.role==='host'){
     const hs=await get(ref(db,`${base}/hostUid`));
     if(!hs.exists() || hs.val()!==uid){ clearSession(); return false; }
-    role='host'; window.galaxyOnlineRole='host'; window.galaxyRoomCode=saved.roomCode; roomCode=saved.roomCode; playerCardId=0;
+    role='host'; window.galaxyOnlineRole='host'; window.galaxyRoomCode=saved.roomCode; roomCode=saved.roomCode; playerCardId=0; window.galaxyPlayerCardId=0;
     const hostResetSnap=await get(ref(db,`${base}/resetVersion`)); roomResetVersion=Number(hostResetSnap.val()||0);
     updatePatternLabels();
     $('hostRoomInfo').textContent=`ROOM CODE: ${roomCode} • Share this code with your players`;
@@ -657,7 +663,7 @@ async function restoreSession(){
   }else{
     const ps=await get(ref(db,`${base}/players/${uid}`));
     if(!ps.exists()){ clearSession(); return false; }
-    role='player'; playerRemovalHandled=false; window.galaxyOnlineRole='player'; window.galaxyRoomCode=saved.roomCode; roomCode=saved.roomCode; playerCardId=Number(saved.playerCardId||ps.val().cardId||0);
+    role='player'; playerRemovalHandled=false; window.galaxyOnlineRole='player'; window.galaxyRoomCode=saved.roomCode; roomCode=saved.roomCode; playerCardId=Number(saved.playerCardId||ps.val().cardId||0); window.galaxyPlayerCardId=playerCardId;
     const rvSnap=await get(ref(db,`${base}/resetVersion`)); roomResetVersion=Number(rvSnap.val()||0);
     const savedPlayer=ps.val()||{};
     if(Number(savedPlayer.marksResetVersion)!==roomResetVersion || Number(savedPlayer.marksRound)!==currentRound){
@@ -674,7 +680,7 @@ async function restoreSession(){
     stopPlayer=onValue(ref(db,`${base}/players/${uid}`),snap=>{
       const pl=snap.val();
       if(!pl){ handlePlayerRemoved(); return; }
-      if(pl && pl.cardId && pl.cardId!==playerCardId) playerCardId=pl.cardId;
+      if(pl && pl.cardId && pl.cardId!==playerCardId) playerCardId=pl.cardId; window.galaxyPlayerCardId=playerCardId;
       if(pl && pl.cardId && cur===pl.cardId && pl.marks){
         const rm=Array.isArray(pl.marks)?pl.marks:Object.keys(pl.marks).sort((a,b)=>Number(a)-Number(b)).map(k=>!!pl.marks[k]);
         if(rm.length===25){ marked=rm; render(); }
@@ -714,7 +720,7 @@ window.addEventListener('galaxy-leave-player-room', async()=>{
     }
     stopRoomListeners();
     clearSession();
-    role=null; window.galaxyOnlineRole=null; window.galaxyCalledNumbers=[]; window.galaxyRoomCode=null; roomCode=null; playerCardId=0;
+    role=null; window.galaxyOnlineRole=null; window.galaxyCalledNumbers=[]; window.galaxyRoomCode=null; roomCode=null; playerCardId=0; window.galaxyPlayerCardId=0;
     location.hash='';
     showOnline();
     status(claimReleased
@@ -800,7 +806,7 @@ function handlePlayerRemoved(){
   const removedRoom=roomCode;
   stopRoomListeners();
   clearSession();
-  role=null; window.galaxyOnlineRole=null; window.galaxyCalledNumbers=[]; window.galaxyRoomCode=null; roomCode=null; playerCardId=0;
+  role=null; window.galaxyOnlineRole=null; window.galaxyCalledNumbers=[]; window.galaxyRoomCode=null; roomCode=null; playerCardId=0; window.galaxyPlayerCardId=0;
   location.hash='';
   showOnline();
   status(`You were removed from room ${removedRoom} by the host. You have been returned to the lobby.`);
@@ -814,7 +820,7 @@ function handleRoomClosed(){
   const closedRoom=roomCode;
   stopRoomListeners();
   clearSession();
-  role=null; window.galaxyOnlineRole=null; window.galaxyCalledNumbers=[]; window.galaxyRoomCode=null; roomCode=null; playerCardId=0;
+  role=null; window.galaxyOnlineRole=null; window.galaxyCalledNumbers=[]; window.galaxyRoomCode=null; roomCode=null; playerCardId=0; window.galaxyPlayerCardId=0;
   location.hash=''; showOnline();
   status(`Room ${closedRoom} has been closed by the host. You have been returned to the main menu.`);
   window.scrollTo(0,0);
@@ -1068,7 +1074,7 @@ async function joinRoom(){
     window.galaxyRoomCode=code;setEdition(joinedEdition,joinedCards);
     const closedSnap=await get(ref(db,`rooms/${code}/roomClosed`));
     if(closedSnap.val()===true){status('This room has been closed by the host. Ask the host to create a new room.');return;}
-    roomCode=code; role='player'; playerRemovalHandled=false; window.galaxyRoomCode=code; window.galaxyOnlineRole='player'; window.galaxyCalledNumbers=[]; playerCardId=0; previousRemoteResetVersion=null;
+    roomCode=code; role='player'; playerRemovalHandled=false; window.galaxyRoomCode=code; window.galaxyOnlineRole='player'; window.galaxyCalledNumbers=[]; playerCardId=0; window.galaxyPlayerCardId=0; previousRemoteResetVersion=null;
     if($('playerNotice')) $('playerNotice').classList.add('hidden');
     const joinMarks=new Array(25).fill(false);joinMarks[12]=true;
     await set(ref(db,`rooms/${code}/players/${uid}`),{name:name.slice(0,20),cardId:0,marks:joinMarks,marksRound:currentRound,marksResetVersion:roomResetVersion});
@@ -1079,7 +1085,7 @@ async function joinRoom(){
     stopPlayer=onValue(ref(db,`rooms/${code}/players/${uid}`),snap=>{
       const p=snap.val();
       if(!p){ handlePlayerRemoved(); return; }
-      if(p && p.cardId && p.cardId!==playerCardId){ playerCardId=p.cardId; }
+      if(p && p.cardId && p.cardId!==playerCardId){ playerCardId=p.cardId; window.galaxyPlayerCardId=playerCardId; }
       if(p && p.cardId && typeof marked!=='undefined' && cur===p.cardId && p.marks) {
         const remoteMarks = normalizedPlayerMarks(p.marks);
         if(remoteMarks.length===25){ marked=remoteMarks;marked[12]=true;render(); }
@@ -1173,7 +1179,7 @@ $('pick').addEventListener('click',async e=>{
     if(previousCard>=1 && previousCard<=TOTAL && previousCard!==id){
       await runTransaction(ref(db,`rooms/${roomCode}/cardClaims/${previousCard}`),current=>current===uid?null:current);
     }
-    playerCardId=id;
+    playerCardId=id; window.galaxyPlayerCardId=playerCardId;
     saveSession();
     history.pushState({gbView:'player-card',cardId:id},'',location.pathname+location.search+'#card-'+id);
     route();
