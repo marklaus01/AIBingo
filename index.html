@@ -193,7 +193,7 @@ body{
 
 .winner-name-ready{cursor:pointer;pointer-events:auto;touch-action:manipulation;border:1px solid #fbbf24!important;background:rgba(245,158,11,.18)!important;color:#fde68a!important;font-weight:800!important;padding:7px 10px;border-radius:9px;width:100%;text-align:left;-webkit-tap-highlight-color:rgba(250,204,21,.35)}.winner-name-ready:active{filter:brightness(1.35);transform:scale(.99)}
 </style>
-<meta name="application-version" content="v84-ai-only">
+<meta name="application-version" content="v85-player-nav-removed">
 </head>
 <body>
 <div class="card">
@@ -217,7 +217,7 @@ body{
     </section>
   </div>
   <div id="play" class="hidden">
-    <div class="nav">
+    <div class="nav" id="playerCardNav">
       <button class="btn blue" id="back" type="button">☰ All cards</button>
       <button class="btn blue" id="prev" type="button">◀</button>
       <button class="btn blue" id="next" type="button">▶</button>
@@ -406,7 +406,10 @@ function route(){
   setEdition(activeEdition);
   var m=/^#card-(\d+)$/.exec(location.hash),n=m?parseInt(m[1],10):0;
   home.classList.add("hidden");play.classList.add("hidden");hostEl.classList.add("hidden");
-  play.classList.toggle("online-player", window.galaxyOnlineRole === "player");
+  const isOnlinePlayer = window.galaxyOnlineRole === "player";
+  play.classList.toggle("online-player", isOnlinePlayer);
+  const playerCardNav = document.getElementById("playerCardNav");
+  if(playerCardNav) playerCardNav.classList.toggle("hidden", isOnlinePlayer);
   if(location.hash==="#host"){hostEl.classList.remove("hidden");renderHost();window.scrollTo(0,0)}
   else if(n>=1&&n<=TOTAL){play.classList.remove("hidden");buildCard(n);window.scrollTo(0,0)}
   else{home.classList.remove("hidden");buildHome()}
@@ -521,18 +524,15 @@ function callNum(n){if(n>=1&&n<=75&&called.indexOf(n)<0){called.push(n);saveCall
 document.getElementById("hostBtn").addEventListener("click",function(){location.hash="host"});
 
 document.getElementById("back").addEventListener("click",function(){
-  if(window.galaxyOnlineRole==="player"){
-    window.dispatchEvent(new CustomEvent("galaxy-open-online-card-picker"));
-    return;
-  }
+  if(window.galaxyOnlineRole==="player") return;
   location.hash="";
 });
 document.getElementById("playerLobbyBtn").addEventListener("click",function(){
   if(!confirm("Leave this Bingo room? Your player entry will be removed from the room.")) return;
   window.dispatchEvent(new CustomEvent("galaxy-leave-player-room"));
 });
-document.getElementById("prev").addEventListener("click",function(){location.hash="card-"+(cur===1?TOTAL:cur-1)});
-document.getElementById("next").addEventListener("click",function(){location.hash="card-"+(cur===TOTAL?1:cur+1)});
+document.getElementById("prev").addEventListener("click",function(){if(window.galaxyOnlineRole==="player")return;location.hash="card-"+(cur===1?TOTAL:cur-1)});
+document.getElementById("next").addEventListener("click",function(){if(window.galaxyOnlineRole==="player")return;location.hash="card-"+(cur===TOTAL?1:cur+1)});
 document.getElementById("reset").addEventListener("click",function(){marked=new Array(25).fill(false);render();save(cur,marked)});
 function cryptoRandomIndex(maxExclusive){
   if(!Number.isInteger(maxExclusive) || maxExclusive<=0) throw new Error("Invalid random range.");
@@ -727,15 +727,6 @@ window.addEventListener('galaxy-leave-player-room', async()=>{
     if(leaveButton){ leaveButton.disabled=false; leaveButton.textContent='↩ Leave Room'; }
   }
 });
-window.addEventListener('galaxy-open-online-card-picker',()=>{
-  if(role!=='player' || !roomCode){
-    status('Your online room session is not active. Please join the room again.');
-    showOnline();
-    return;
-  }
-  showPlayerCardPicker();
-  status(`Room ${roomCode} • Choose a card. Cards already claimed by other players cannot be selected.`);
-});
 window.addEventListener('galaxy-return-player-lobby',()=>{
   history.replaceState(null,'',location.pathname+location.search);
   $('home').classList.remove('hidden');
@@ -770,6 +761,13 @@ function showPlayerCardPicker(fromHistory=false){
 // Android system Back button and browser swipe-back are handled as app navigation.
 window.addEventListener('popstate',()=>{
   if(role==='player' && roomCode){
+    // Once a player has claimed a card, browser Back cannot reopen the picker
+    // or switch their assigned card. Only an unassigned player may return to it.
+    if(playerCardId>=1 && playerCardId<=TOTAL){
+      if(location.hash!=='#card-'+playerCardId) history.replaceState({gbView:'player-card'},'',location.pathname+location.search+'#card-'+playerCardId);
+      showRoute();
+      return;
+    }
     if(location.hash && /^#card-\d+$/.test(location.hash)){
       showPlayerCardPicker(true);
       return;
