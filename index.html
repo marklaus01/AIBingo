@@ -1174,7 +1174,7 @@ async function createRoom(){
     role='host'; window.galaxyOnlineRole='host'; window.galaxyRoomCode=code; window.galaxyCalledNumbers=[]; roomCode=code; called=[]; saveCalled(); saveSession(); await registerHostPresence(code);
     $('hostRoomInfo').textContent=`ROOM CODE: ${code} • Share this code with your players`;
     $('hostRoomInfo').classList.remove('hidden');
-    listenRoom(); showExisting(); location.hash='host'; showRoute(); renderHost(); status('Host room created. Share the room code with players.');
+    listenRoom(); showExisting(); history.replaceState({gbView:'host'},'',location.pathname+location.search+'#host'); showRoute(); renderHost(); status('Host room created. Share the room code with players.');
   }catch(e){ status('Could not create room: '+e.message); }
 }
 async function joinRoom(){
