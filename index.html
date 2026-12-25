@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>AI Bingo – Multiplayer Bingo Game</title>
+<title>AI Bingo v89 – Multiplayer Bingo Game</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{box-sizing:border-box;--ink:#f3e8ff;--soft:#b9a7e6;--line:#7c3aed;--cy:#38bdf8;--mk:#22d3ee;--mk2:#c026d3;--win:#22c55e}
@@ -206,6 +206,7 @@ body{
       <div class="legend" style="display:block;text-align:left;margin:10px 0 5px">Selected edition</div><div class="rule" style="padding:12px;border:1px solid #5b3fa8;border-radius:10px;background:#141838">🤖 AI Edition • 50 cards</div><input id="hostEdition" type="hidden" value="ai"><div class="rule" style="margin-top:14px;padding:12px;border:1px solid #7c3aed;border-radius:12px;background:rgba(20,24,56,.9);text-align:left"><label for="createPattern" style="display:block;font-weight:900;color:#67e8f9;margin-bottom:8px">🎯 CHOOSE WINNING PATTERN — ROUND 1</label><select id="createPattern" aria-label="Choose winning pattern for round 1" class="btn blue" style="display:block;width:100%;min-height:48px;padding:12px;background:#111b3b;color:#fff;border:1px solid #38bdf8"><option value="blackout">Blackout</option><option value="line">Straight Line</option><option value="fourCorners">Four Corners</option><option value="x">X Pattern</option><option value="cross">Cross</option><option value="t">T Pattern</option></select><div id="createPatternHint" style="font-size:12px;color:#b9a7e6;margin-top:7px">All players in this room will play the selected pattern.</div></div><button class="btn blue" id="createRoom" type="button" style="width:100%;margin:8px 0">🎤 Create Host Room</button>
       <div class="man"><input id="roomCodeInput" maxlength="6" placeholder="ROOM CODE" autocomplete="off"><input id="playerNameInput" maxlength="20" placeholder="Your name" autocomplete="nickname"></div>
       <button class="btn blue" id="joinRoom" type="button" style="width:100%">Join Game</button>
+      <button class="btn blue hidden" id="returnHostRoom" type="button" style="width:100%;margin-top:10px">↩ Return to My Room</button>
       <p id="onlineStatus" class="legend" aria-live="polite">Connect to a room to play online.</p>
     </section>
     <section id="cardPicker" class="hidden" aria-label="Online Bingo card selection">
@@ -584,7 +585,7 @@ route();
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getDatabase, ref, get, set, update, remove, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+import { getDatabase, ref, get, set, update, remove, onValue, runTransaction, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
 import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 
 const firebaseConfig = {
@@ -608,6 +609,9 @@ let stopCalled = null, stopPlayers = null, stopPlayer = null, stopReset = null, 
 let roomCardClaims = {};
 let previousRemoteResetVersion = null;
 let roomResetVersion = 0;
+const HOST_GRACE_MS = 120000;
+let hostExpiryTimer = null;
+let stopHostPresence = null;
 
 let playerNoticeTimer = null;
 let roomCloseHandled = false;
@@ -633,7 +637,58 @@ function saveSession(){
   if(!role || !roomCode || !uid) return;
   try{ localStorage.setItem(SESSION_KEY, JSON.stringify({role, roomCode, uid, playerCardId})); }catch(e){}
 }
-function clearSession(){ try{ localStorage.removeItem(SESSION_KEY); }catch(e){} window.galaxyOnlineRole=null; window.galaxyCalledNumbers=[]; }
+function clearSession(){ try{ localStorage.removeItem(SESSION_KEY); }catch(e){} const rb=$('returnHostRoom'); if(rb) rb.classList.add('hidden'); window.galaxyOnlineRole=null; window.galaxyCalledNumbers=[]; }
+async function registerHostPresence(code){
+  const presenceRef=ref(db,`rooms/${code}/hostPresence`);
+  // Firebase performs this write when this authenticated connection is lost.
+  await onDisconnect(presenceRef).update({connected:false,disconnectedAt:serverTimestamp()});
+  await update(presenceRef,{connected:true,disconnectedAt:null});
+  if(hostExpiryTimer){clearTimeout(hostExpiryTimer);hostExpiryTimer=null;}
+  const recoveryButton=$('returnHostRoom');
+  if(recoveryButton) recoveryButton.classList.remove('hidden');
+}
+function markHostAway(code){
+  if(!code || role!=='host' || !uid) return Promise.resolve();
+  return update(ref(db,`rooms/${code}/hostPresence`),{connected:false,disconnectedAt:serverTimestamp()});
+}
+function watchHostPresence(code){
+  if(stopHostPresence) stopHostPresence();
+  if(hostExpiryTimer){clearTimeout(hostExpiryTimer);hostExpiryTimer=null;}
+  stopHostPresence=onValue(ref(db,`rooms/${code}/hostPresence`),snap=>{
+    const presence=snap.val()||{};
+    if(presence.connected===true){if(hostExpiryTimer){clearTimeout(hostExpiryTimer);hostExpiryTimer=null;}return;}
+    const stamp=Number(presence.disconnectedAt||0);
+    if(!stamp) return;
+    const remaining=Math.max(0,stamp+HOST_GRACE_MS-Date.now());
+    if(hostExpiryTimer) clearTimeout(hostExpiryTimer);
+    hostExpiryTimer=setTimeout(async()=>{
+      try{
+        const [latestPresence,closed]=await Promise.all([get(ref(db,`rooms/${code}/hostPresence`)),get(ref(db,`rooms/${code}/roomClosed`))]);
+        const latest=latestPresence.val()||{};
+        if(closed.val()!==true && latest.connected!==true && Number(latest.disconnectedAt||0)===stamp && Date.now()>=stamp+HOST_GRACE_MS){
+          await set(ref(db,`rooms/${code}/roomClosed`),true);
+        }
+      }catch(err){console.warn('Host timeout close check failed:',err);}
+    },remaining);
+  });
+}
+async function recoverHostRoom(){
+  const saved=(()=>{try{return JSON.parse(localStorage.getItem(SESSION_KEY)||'null')}catch(e){return null}})();
+  if(!saved || saved.role!=='host' || saved.uid!==uid || !saved.roomCode) return;
+  const base=`rooms/${saved.roomCode}`;
+  const [hostSnap,closedSnap,presenceSnap]=await Promise.all([get(ref(db,`${base}/hostUid`)),get(ref(db,`${base}/roomClosed`)),get(ref(db,`${base}/hostPresence`))]);
+  if(hostSnap.val()!==uid || closedSnap.val()===true){status('Your previous room is no longer available.');$('returnHostRoom').classList.add('hidden');return;}
+  const presence=presenceSnap.val()||{};
+  const disconnectedAt=Number(presence.disconnectedAt||0);
+  if(presence.connected!==true && disconnectedAt && Date.now()>disconnectedAt+HOST_GRACE_MS){
+    status('The 2-minute host recovery period has expired. This room is being closed.');
+    try{await set(ref(db,`${base}/roomClosed`),true);}catch(e){}
+    return;
+  }
+  await restoreSession();
+  await registerHostPresence(saved.roomCode);
+  location.hash='host'; showRoute(); status(`Welcome back! You are hosting room ${saved.roomCode}.`);
+}
 async function restoreSession(){
   resetRoomCloseState();
   let saved;
@@ -660,6 +715,7 @@ async function restoreSession(){
     updatePatternLabels();
     $('hostRoomInfo').textContent=`ROOM CODE: ${roomCode} • Share this code with your players`;
     $('hostRoomInfo').classList.remove('hidden');
+    await registerHostPresence(saved.roomCode);
   }else{
     const ps=await get(ref(db,`${base}/players/${uid}`));
     if(!ps.exists()){ clearSession(); return false; }
@@ -746,7 +802,7 @@ window.addEventListener('galaxy-return-player-lobby',()=>{
 const codeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function makeCode(){ let out=''; for(let i=0;i<6;i++) out += codeChars[Math.floor(Math.random()*codeChars.length)]; return out; }
 async function ensureAuth(){ if(!auth.currentUser) await signInAnonymously(auth); uid=auth.currentUser.uid; window.galaxyUid=uid; }
-function showOnline(){ $('onlineWelcome').classList.remove('hidden'); $('cardPicker').classList.add('hidden'); $('home').classList.remove('hidden'); $('play').classList.add('hidden'); $('host').classList.add('hidden'); }
+function showOnline(){ $('onlineWelcome').classList.remove('hidden'); $('cardPicker').classList.add('hidden'); $('home').classList.remove('hidden'); $('play').classList.add('hidden'); $('host').classList.add('hidden'); const b=$('returnHostRoom'); if(b) b.classList.toggle('hidden',!(role==='host'&&roomCode)); }
 function showExisting(){ $('onlineWelcome').classList.add('hidden'); }
 function showRoute(){ showExisting(); route(); }
 function showPlayerCardPicker(fromHistory=false){
@@ -765,7 +821,7 @@ function showPlayerCardPicker(fromHistory=false){
   window.scrollTo(0,0);
 }
 // Android system Back button and browser swipe-back are handled as app navigation.
-window.addEventListener('popstate',()=>{
+window.addEventListener('popstate',async()=>{
   if(role==='player' && roomCode){
     // Once a player has claimed a card, browser Back cannot reopen the picker
     // or switch their assigned card. Only an unassigned player may return to it.
@@ -787,15 +843,18 @@ window.addEventListener('popstate',()=>{
     return;
   }
   if(role==='host' && roomCode){
-    if(!confirm('Return to the main menu? Your host room will remain active.')){
+    if(!confirm('Return to the main menu? Your room will be recoverable for 2 minutes.')){
       history.pushState({gbView:'host'},'',location.pathname+location.search+'#host');
       return;
     }
+    const awayCode=roomCode;
+    try{ await markHostAway(awayCode); }catch(e){ status('Could not start host recovery timer: '+e.message); }
     showOnline();
-    status(`Back to main menu. Host room ${roomCode} remains active.`);
+    status(`Host room ${awayCode} is recoverable for 2 minutes. Return using “Return to My Room”.`);
   }
 });
 function stopRoomListeners(){
+  if(stopHostPresence){stopHostPresence();stopHostPresence=null;} if(hostExpiryTimer){clearTimeout(hostExpiryTimer);hostExpiryTimer=null;}
   if(stopPattern) stopPattern(); if(stopRound) stopRound(); if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopCardClaims) stopCardClaims(); if(stopReset) stopReset();
   if(stopRoomClosed) stopRoomClosed(); if(stopPlayer) stopPlayer(); if(stopWinnerClaims) stopWinnerClaims();
   stopCalled=stopPlayers=stopCardClaims=stopReset=stopRoomClosed=stopPlayer=stopWinnerClaims=null; stopPattern=stopRound=null; roomCardClaims={}; window.galaxyRoomCardClaims={};
@@ -945,6 +1004,7 @@ window.addEventListener("galaxy-host-announce-bingo",event=>{
 });
 function listenRoom(){
   roomCloseHandled=false;
+  watchHostPresence(roomCode);
   latestOwnPlayerRecord=null;
   winnerClaimInFlight=false;
   if(stopPattern) stopPattern(); if(stopRound) stopRound(); if(stopCalled) stopCalled(); if(stopPlayers) stopPlayers(); if(stopCardClaims) stopCardClaims(); if(stopReset) stopReset(); if(stopRoomClosed) stopRoomClosed(); if(stopWinnerClaims) stopWinnerClaims();
@@ -1076,14 +1136,14 @@ async function createRoom(){
     // Firebase Rules authorize their child paths, not writes to these parents.
     const initialRoomData={
       edition:chosenEdition, generatedCards:generatedCards, pattern:currentPattern,
-      currentRound:1, called:[], calledMap:null, resetVersion:0, roomClosed:false
+      currentRound:1, called:[], calledMap:null, resetVersion:0, roomClosed:false, hostPresence:{connected:true,disconnectedAt:null}
     };
     await update(ref(db,`rooms/${code}`),initialRoomData);
     roomResetVersion=0; lastVerifiedWinnerPayload="";
     updatePatternLabels();
     window.galaxyRoomCode=code;setEdition(chosenEdition,generatedCards);
     called=[]; saveCalled(); window.galaxyCalledNumbers=[];
-    role='host'; window.galaxyOnlineRole='host'; window.galaxyRoomCode=code; window.galaxyCalledNumbers=[]; roomCode=code; called=[]; saveCalled(); saveSession();
+    role='host'; window.galaxyOnlineRole='host'; window.galaxyRoomCode=code; window.galaxyCalledNumbers=[]; roomCode=code; called=[]; saveCalled(); saveSession(); await registerHostPresence(code);
     $('hostRoomInfo').textContent=`ROOM CODE: ${code} • Share this code with your players`;
     $('hostRoomInfo').classList.remove('hidden');
     listenRoom(); showExisting(); location.hash='host'; showRoute(); renderHost(); status('Host room created. Share the room code with players.');
@@ -1138,6 +1198,7 @@ $('createPattern')?.addEventListener('change',()=>{
   if(hint) hint.textContent=`Round 1 winning pattern: ${patternName($('createPattern').value)}. All players will see this pattern.`;
 });
 $('createRoom').addEventListener('click',createRoom);
+$('returnHostRoom')?.addEventListener('click',()=>recoverHostRoom().catch(e=>status('Could not recover host room: '+e.message)));
 $('closeRoom').addEventListener('click',async()=>{
   if(role!=='host'||!roomCode||closingRoomInProgress) return;
   const closingCode=roomCode;
