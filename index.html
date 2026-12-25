@@ -192,6 +192,7 @@ body{
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition:none!important}}
 
 .winner-name-ready{cursor:pointer;pointer-events:auto;touch-action:manipulation;border:1px solid #fbbf24!important;background:rgba(245,158,11,.18)!important;color:#fde68a!important;font-weight:800!important;padding:7px 10px;border-radius:9px;width:100%;text-align:left;-webkit-tap-highlight-color:rgba(250,204,21,.35)}.winner-name-ready:active{filter:brightness(1.35);transform:scale(.99)}
+.defer-effects *{animation-play-state:paused!important;}
 </style>
 <meta name="application-version" content="v86-online-only">
 </head>
@@ -258,6 +259,8 @@ body{
   </div>
 </div>
 <script>
+document.documentElement.classList.add('defer-effects');
+requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.classList.remove('defer-effects')));
 var activeEdition="ai";
 var currentPattern="blackout", currentRound=1;
 var AI_CARDS=generateAICards();
@@ -357,7 +360,9 @@ function generateAICards(){
 function setEdition(edition,generatedCards){
   if(edition!=="ai")throw new Error("This room is not an AI Bingo room. Please ask the host to create a new AI Bingo room.");
   if(Array.isArray(generatedCards)&&generatedCards.length===50)AI_CARDS=generatedCards;
-  if(!Array.isArray(AI_CARDS)||AI_CARDS.length!==50||!AI_CARDS.every(card=>Array.isArray(card)&&card.length===5&&card.every(row=>Array.isArray(row)&&row.length===5)))throw new Error("AI Bingo card set is missing or invalid. Please create a new room.");
+  if(!Array.isArray(AI_CARDS)||AI_CARDS.length!==50||Object.keys(AI_CARDS).some(key=>{const card=AI_CARDS[key];return !Array.isArray(card)||card.length!==5||!card.every(row=>Array.isArray(row)&&row.length===5);}))throw new Error("AI Bingo card set is missing or invalid. Please create a new room.");
+  // Player clients keep a sparse 50-slot deck and fetch only their selected card.
+  // Host clients still load and validate the complete deck for live monitoring.
   activeEdition="ai";CARDS=AI_CARDS;TOTAL=50;
   var label="✦ AI EDITION ✦";
   var rule="AI EDITION • "+patternName(currentPattern).toUpperCase()+" • "+patternDescription(currentPattern);
@@ -638,6 +643,13 @@ let roomCardClaims = {};
 let previousRemoteResetVersion = null;
 let roomResetVersion = 0;
 const HOST_GRACE_MS = 120000;
+const perfMarks = Object.create(null);
+window.galaxyPerf = function(label, duration){
+  const ms = Number(duration);
+  if(Number.isFinite(ms)) console.info(`[AI Bingo Performance] ${label}: ${ms.toFixed(1)} ms`);
+};
+function perfStart(label){perfMarks[label]=performance.now();return perfMarks[label];}
+function perfEnd(label){const start=perfMarks[label];if(start!==undefined){const elapsed=performance.now()-start;delete perfMarks[label];window.galaxyPerf(label,elapsed);return elapsed;}return 0;}
 let hostExpiryTimer = null;
 let stopHostPresence = null;
 
@@ -731,7 +743,15 @@ async function restoreSession(){
   const restoredPattern=await get(ref(db,`${base}/pattern`));currentPattern=restoredPattern.val()||"blackout";
   const restoredRound=await get(ref(db,`${base}/currentRound`));currentRound=Number(restoredRound.val()||1);updatePatternLabels();
   let restoredCards=null;
-  if(restoredEdition==="ai"){const cardsSnap=await get(ref(db,`${base}/generatedCards`));restoredCards=cardsSnap.val();if(!Array.isArray(restoredCards)||restoredCards.length!==50)throw new Error("AI card set missing from room.");AI_CARDS=restoredCards;}
+  if(restoredEdition==="ai"){
+    if(saved.role==='host'){
+      const cardsSnap=await get(ref(db,`${base}/generatedCards`));restoredCards=cardsSnap.val();
+      if(!Array.isArray(restoredCards)||restoredCards.length!==50)throw new Error("AI card set missing from room.");
+      AI_CARDS=restoredCards;
+    }else{
+      restoredCards=new Array(50);AI_CARDS=restoredCards;
+    }
+  }
   window.galaxyRoomCode=saved.roomCode;setEdition(restoredEdition,restoredCards);
   const closedSnap=await get(ref(db,`${base}/roomClosed`));
   if(closedSnap.val()===true){ clearSession(); return false; }
@@ -748,6 +768,12 @@ async function restoreSession(){
     const ps=await get(ref(db,`${base}/players/${uid}`));
     if(!ps.exists()){ clearSession(); return false; }
     role='player'; playerRemovalHandled=false; window.galaxyOnlineRole='player'; window.galaxyRoomCode=saved.roomCode; roomCode=saved.roomCode; playerCardId=Number(saved.playerCardId||ps.val().cardId||0); window.galaxyPlayerCardId=playerCardId;
+    if(playerCardId>=1&&playerCardId<=50){
+      const ownCardSnap=await get(ref(db,`${base}/generatedCards/${playerCardId-1}`));
+      const ownCard=ownCardSnap.val();
+      if(!Array.isArray(ownCard)||ownCard.length!==5||!ownCard.every(row=>Array.isArray(row)&&row.length===5))throw new Error('Your saved Bingo card is missing or invalid. Please contact the host.');
+      AI_CARDS[playerCardId-1]=ownCard;CARDS=AI_CARDS;
+    }
     const rvSnap=await get(ref(db,`${base}/resetVersion`)); roomResetVersion=Number(rvSnap.val()||0);
     const savedPlayer=ps.val()||{};
     if(Number(savedPlayer.marksResetVersion)!==roomResetVersion || Number(savedPlayer.marksRound)!==currentRound){
@@ -1144,38 +1170,55 @@ function listenRoom(){
 }
 async function createRoom(){
   resetRoomCloseState();
+  const totalStart=perfStart('host.create.total');
   try{
-    status('Connecting to Firebase…'); await ensureAuth();
-    let code, reserved=false;
+    status('Connecting to Firebase…');
+    perfStart('host.auth'); await ensureAuth(); perfEnd('host.auth');
+    let code, reserved=false; perfStart('host.reserve');
     for(let i=0;i<12&&!reserved;i++){
       code=makeCode();
       const result=await runTransaction(ref(db,`rooms/${code}/hostUid`), current => current===null ? uid : undefined);
       reserved=result.committed && result.snapshot.val()===uid;
     }
+    perfEnd('host.reserve');
     if(!reserved) throw new Error('Could not reserve a unique room code. Please try again.');
     const chosenEdition='ai';
     const patternSelect=$('createPattern');
     if(!patternSelect) throw new Error('Winning pattern selector is missing. Refresh the latest AI Bingo page.');
     currentPattern=patternSelect.value||'blackout'; currentRound=1;
-    let generatedCards=null;
-    if(chosenEdition==='ai'){generatedCards=generateAICards();AI_CARDS=generatedCards;}
-    // Initialize only fields with explicit child-level write permissions.
-    // Do not write null to players/cardClaims/playerMarks/winners parent paths:
-    // Firebase Rules authorize their child paths, not writes to these parents.
+    status('Generating 50 Bingo cards…');
+    perfStart('host.cards.generate');
+    const generatedCards=generateAICards(); AI_CARDS=generatedCards;
+    perfEnd('host.cards.generate');
     const initialRoomData={
       edition:chosenEdition, generatedCards:generatedCards, pattern:currentPattern,
-      currentRound:1, called:[], calledMap:null, resetVersion:0, roomClosed:false, hostPresence:{connected:true,disconnectedAt:null}
+      currentRound:1, called:[], calledMap:null, resetVersion:0, roomClosed:false, hostPresence:{connected:true}
     };
+    status('Saving room…'); perfStart('host.firebase.save');
     await update(ref(db,`rooms/${code}`),initialRoomData);
+    perfEnd('host.firebase.save');
     roomResetVersion=0; lastVerifiedWinnerPayload="";
     updatePatternLabels();
     window.galaxyRoomCode=code;setEdition(chosenEdition,generatedCards);
     called=[]; saveCalled(); window.galaxyCalledNumbers=[];
-    role='host'; window.galaxyOnlineRole='host'; window.galaxyRoomCode=code; window.galaxyCalledNumbers=[]; roomCode=code; called=[]; saveCalled(); saveSession(); await registerHostPresence(code);
+    role='host'; window.galaxyOnlineRole='host'; roomCode=code; playerCardId=0; window.galaxyPlayerCardId=0; saveSession();
     $('hostRoomInfo').textContent=`ROOM CODE: ${code} • Share this code with your players`;
     $('hostRoomInfo').classList.remove('hidden');
-    listenRoom(); showExisting(); history.replaceState({gbView:'host'},'',location.pathname+location.search+'#host'); showRoute(); renderHost(); status('Host room created. Share the room code with players.');
-  }catch(e){ status('Could not create room: '+e.message); }
+    // Show the dashboard as soon as the authoritative room write succeeds.
+    history.replaceState({gbView:'host'},'',location.pathname+location.search+'#host');
+    showRoute(); renderHost(); status('Room created. Connecting live controls…');
+    perfEnd('host.create.total');
+    // Presence and realtime subscriptions are non-blocking after first paint.
+    const presenceStart=performance.now();
+    registerHostPresence(code).then(()=>window.galaxyPerf('host.presence.register',performance.now()-presenceStart))
+      .catch(e=>status('Room created, but host presence is reconnecting: '+e.message));
+    requestAnimationFrame(()=>{
+      const listenerStart=performance.now();
+      listenRoom(); showExisting();
+      window.galaxyPerf('host.listeners.start',performance.now()-listenerStart);
+      status('Host room created. Share the room code with your players.');
+    });
+  }catch(e){ perfEnd('host.create.total'); status('Could not create room: '+e.message); }
 }
 async function joinRoom(){
   resetRoomCloseState();
@@ -1184,7 +1227,7 @@ async function joinRoom(){
     const name=$('playerNameInput').value.trim();
     if(!/^[A-Z0-9]{6}$/.test(code)){status('Enter the 6-character room code.');return;}
     if(!name){status('Enter your player name.');return;}
-    status('Joining room…'); await ensureAuth();
+    const joinStarted=performance.now(); status('Joining room…'); await ensureAuth();
     const hostSnap=await get(ref(db,`rooms/${code}/hostUid`));
     if(!hostSnap.exists()){status('Room not found. Check the code with your host.');return;}
     const editionSnap=await get(ref(db,`rooms/${code}/edition`));
@@ -1193,8 +1236,10 @@ async function joinRoom(){
     const patternSnap=await get(ref(db,`rooms/${code}/pattern`));currentPattern=patternSnap.val()||'blackout';
     const roundSnap=await get(ref(db,`rooms/${code}/currentRound`));currentRound=Number(roundSnap.val()||1);
     const resetSnap=await get(ref(db,`rooms/${code}/resetVersion`));roomResetVersion=Number(resetSnap.val()||0);updatePatternLabels();
-    let joinedCards=null;
-    if(joinedEdition==='ai'){const cardsSnap=await get(ref(db,`rooms/${code}/generatedCards`));joinedCards=cardsSnap.val();if(!Array.isArray(joinedCards)||joinedCards.length!==50)throw new Error('AI card set is missing or invalid. Ask the host to recreate the room.');AI_CARDS=joinedCards;}
+    // The picker needs card numbers/claims, not all 50 card layouts.
+    // Fetch the selected card only after the player chooses it.
+    const joinedCards=new Array(50);
+    AI_CARDS=joinedCards;
     window.galaxyRoomCode=code;setEdition(joinedEdition,joinedCards);
     const closedSnap=await get(ref(db,`rooms/${code}/roomClosed`));
     if(closedSnap.val()===true){status('This room has been closed by the host. Ask the host to create a new room.');return;}
@@ -1218,6 +1263,7 @@ async function joinRoom(){
       // Host-controlled winner announcements are handled by announceVerifiedBingo().
     });
     showPlayerCardPicker();
+    window.galaxyPerf&&window.galaxyPerf('player.join.ready',performance.now()-joinStarted);
     status(`Joined room ${code}. Choose an available Bingo card. Taken cards are disabled.`);
   }catch(e){status('Could not join room: '+(e.code?e.code+' — ':'')+e.message);}
 }
@@ -1283,6 +1329,12 @@ $('pick').addEventListener('click',async e=>{
   let claimedNewCard=false;
   const previousCard=Number(playerCardId||0);
   try{
+    const cardStarted=performance.now();
+    const selectedCardSnap=await get(ref(db,`rooms/${roomCode}/generatedCards/${id-1}`));
+    const selectedCard=selectedCardSnap.val();
+    if(!Array.isArray(selectedCard)||selectedCard.length!==5||!selectedCard.every(row=>Array.isArray(row)&&row.length===5)) throw new Error(`Card ${id} is missing or invalid. Ask the host to recreate the room.`);
+    AI_CARDS[id-1]=selectedCard;CARDS=AI_CARDS;
+    window.galaxyPerf&&window.galaxyPerf('player.card.fetch',performance.now()-cardStarted);
     // Atomically reserve this card. Only one UID can own a card in this room.
     const claimResult=await runTransaction(ref(db,`rooms/${roomCode}/cardClaims/${id}`),current=>{
       if(current===null || current===uid) return uid;
